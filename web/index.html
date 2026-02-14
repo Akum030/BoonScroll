@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zenith - UPSC Flashcards</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 600px;
+            width: 100%;
+        }
+
+        .card {
+            background: white;
+            border-radius: 24px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            margin-bottom: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            color: #666;
+            font-size: 1.1em;
+        }
+
+        .search-bar {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 30px;
+            background: #f5f5f5;
+            padding: 8px;
+            border-radius: 16px;
+        }
+
+        .search-bar input {
+            flex: 1;
+            padding: 16px 20px;
+            border: none;
+            background: white;
+            border-radius: 12px;
+            font-size: 16px;
+            outline: none;
+        }
+
+        .search-bar button {
+            padding: 16px 32px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .search-bar button:hover {
+            transform: scale(1.05);
+        }
+
+        .search-bar button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .flashcard {
+            min-height: 400px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .question-image {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        .topic-badge {
+            display: inline-block;
+            background: #f0f0f0;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        .question-text {
+            font-size: 1.5em;
+            color: #333;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        .answer-text {
+            font-size: 1.1em;
+            color: #555;
+            line-height: 1.6;
+            background: #f9f9f9;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            margin-top: auto;
+        }
+
+        .controls button {
+            padding: 12px 24px;
+            border: 2px solid #667eea;
+            background: white;
+            color: #667eea;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .controls button:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .controls button.primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .progress {
+            text-align: center;
+            margin-top: 20px;
+            color: white;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error {
+            background: #fee;
+            color: #c33;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        .hidden {
+            display: none;
+        }
+
+        .random-btn {
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        .random-btn button {
+            padding: 12px 32px;
+            background: white;
+            color: #667eea;
+            border: 2px solid white;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .random-btn button:hover {
+            background: transparent;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="header">
+                <h1>Zenith</h1>
+                <p>UPSC Flashcard Learning</p>
+            </div>
+
+            <div class="search-bar">
+                <input type="text" id="searchInput" placeholder="Search any UPSC topic..." />
+                <button id="searchBtn">Search</button>
+            </div>
+
+            <div id="content">
+                <!-- Content will be loaded here -->
+            </div>
+        </div>
+
+        <div class="progress" id="progress"></div>
+        <div class="random-btn" id="randomBtn">
+            <button onclick="loadRandomTopic()">Load Random Topic</button>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'https://n8n.backend.lehana.in/webhook/lets_upsc';
+        let questions = [];
+        let currentIndex = 0;
+        let showAnswer = false;
+
+        const topics = [
+            "Indian Constitution", "Indian History", "Geography of India",
+            "Indian Economy", "Indian Polity", "Environment and Ecology",
+            "Science and Technology", "Current Affairs", "Art and Culture"
+        ];
+
+        document.getElementById('searchBtn').addEventListener('click', () => {
+            const topic = document.getElementById('searchInput').value.trim();
+            if (topic) {
+                searchTopic(topic);
+            }
+        });
+
+        document.getElementById('searchInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                const topic = document.getElementById('searchInput').value.trim();
+                if (topic) {
+                    searchTopic(topic);
+                }
+            }
+        });
+
+        async function searchTopic(topic) {
+            await fetchQuestions(topic, 20);
+        }
+
+        async function loadRandomTopic() {
+            const topic = topics[Math.floor(Math.random() * topics.length)];
+            document.getElementById('searchInput').value = '';
+            await fetchQuestions(topic, 5);
+        }
+
+        async function fetchQuestions(topic, count) {
+            const content = document.getElementById('content');
+            content.innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Loading ${count} questions on ${topic}...</p>
+                </div>
+            `;
+
+            document.getElementById('searchBtn').disabled = true;
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ topic, count })
+                });
+
+                const data = await response.json();
+
+                console.log('API Response:', data);
+
+                if (data.questions && data.questions.length > 0) {
+                    questions = data.questions;
+                    currentIndex = 0;
+                    showAnswer = false;
+                    renderQuestion();
+                } else {
+                    content.innerHTML = `
+                        <div class="error">
+                            <strong>Error:</strong> ${data.error || 'No questions found. The n8n workflow may not be configured correctly.'}
+                            <br><br>
+                            <pre>${JSON.stringify(data, null, 2)}</pre>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                content.innerHTML = `
+                    <div class="error">
+                        <strong>Connection Error:</strong> ${error.message}
+                        <br><br>
+                        Make sure the n8n workflow is updated with the correct code nodes.
+                    </div>
+                `;
+            } finally {
+                document.getElementById('searchBtn').disabled = false;
+            }
+        }
+
+        function renderQuestion() {
+            const question = questions[currentIndex];
+            const content = document.getElementById('content');
+            
+            content.innerHTML = `
+                <div class="flashcard">
+                    ${question.imageUrl && question.imageUrl.startsWith('http') ? 
+                        `<img src="${question.imageUrl}" 
+                             class="question-image" 
+                             alt="Question illustration"
+                             onerror="this.style.display='none'"
+                             onload="this.style.display='block'" />` 
+                        : ''}
+                    <div class="topic-badge">Question ${currentIndex + 1} of ${questions.length}</div>
+                    <div class="question-text">${question.question}</div>
+                    ${showAnswer ? `<div class="answer-text">${question.answer}</div>` : ''}
+                    <div class="controls">
+                        ${currentIndex > 0 ? '<button onclick="previousQuestion()">← Previous</button>' : ''}
+                        <button class="primary" onclick="toggleAnswer()">${showAnswer ? 'Hide Answer' : 'Show Answer'}</button>
+                        ${currentIndex < questions.length - 1 ? '<button onclick="nextQuestion()">Next →</button>' : ''}
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('progress').textContent = 
+                `Progress: ${currentIndex + 1}/${questions.length}`;
+        }
+
+        function toggleAnswer() {
+            showAnswer = !showAnswer;
+            renderQuestion();
+        }
+
+        function nextQuestion() {
+            if (currentIndex < questions.length - 1) {
+                currentIndex++;
+                showAnswer = false;
+                renderQuestion();
+            }
+        }
+
+        function previousQuestion() {
+            if (currentIndex > 0) {
+                currentIndex--;
+                showAnswer = false;
+                renderQuestion();
+            }
+        }
+
+        // Load random topic on page load
+        window.addEventListener('load', () => {
+            loadRandomTopic();
+        });
+    </script>
+</body>
+</html>
