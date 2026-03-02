@@ -8,153 +8,102 @@ export async function questionsRoutes(app: FastifyInstance) {
   const es = ElasticsearchService.getInstance();
   const redis = RedisService.getInstance();
 
+  // ─── Shared Feed endpoints ───────────────────────────────────
+
   /**
-   * GET /api/v1/questions/:topic
-   * Get questions for a specific topic with infinite scroll support
+   * GET /api/v1/feed/topics
+   * Returns the ordered list of all indexed topics (deterministic).
+   * All students see the same topic order.
+   */
+  app.get('/feed/topics', {
+    schema: {
+      description: 'Get ordered list of topics for the shared feed',
+      tags: ['Feed'],
+    },
+  }, async (_request, reply) => {
+    // Cache topics for 1 hour
+    const cached = await redis.getCachedTopics();
+    if (cached && cached.length > 0) {
+      return reply.send({
+        topics: cached.map((t: any) => ({
+          name: t.name,
+          questionCount: t.questionCount || 0,
+          topicOrder: t.topicOrder ?? 0,
+        })),
+        totalTopics: cached.length,
+        totalQuestions: cached.reduce((s: number, t: any) => s + (t.questionCount || 0), 0),
+      });
+    }
+
+    const topics = await es.getOrderedTopics();
+    if (topics.length > 0) {
+      await redis.cacheTopics(topics);
+    }
+
+    return reply.send({
+      topics: topics.map(t => ({
+        name: t.name,
+        questionCount: t.questionCount,
+        topicOrder: t.topicOrder,
+      })),
+      totalTopics: topics.length,
+      totalQuestions: topics.reduce((s, t) => s + t.questionCount, 0),
+    });
+  });
+
+  /**
+   * GET /api/v1/feed/:topic
+   * Returns questions for a specific topic in deterministic (questionOrder) order.
+   * Pagination: page=0 → Q 1-20, page=1 → Q 21-40, page=2 → Q 41-50
+   * All students receive the exact same data for the same page.
    */
   app.get<{
     Params: { topic: string };
-    Querystring: { page?: string; size?: string; userId?: string };
-  }>('/questions/:topic', {
+    Querystring: { page?: string; size?: string };
+  }>('/feed/:topic', {
     schema: {
-      description: 'Get questions for a topic with infinite scroll',
-      tags: ['Questions'],
+      description: 'Get ordered questions for a topic (shared feed)',
+      tags: ['Feed'],
       params: {
         type: 'object',
-        properties: {
-          topic: { type: 'string', description: 'Topic name' },
-        },
+        properties: { topic: { type: 'string' } },
         required: ['topic'],
       },
       querystring: {
         type: 'object',
         properties: {
           page: { type: 'string', default: '0' },
-          size: { type: 'string', default: '10' },
-          userId: { type: 'string', description: 'User ID for personalization' },
-        },
-      },
-      response: {
-        200: {
-          type: 'object',
-          properties: {
-            questions: { type: 'array' },
-            topic: { type: 'string' },
-            totalQuestions: { type: 'number' },
-            hasMore: { type: 'boolean' },
-            nextPage: { type: 'number' },
-          },
+          size: { type: 'string', default: '20' },
         },
       },
     },
   }, async (request, reply) => {
     const { topic } = request.params;
     const page = parseInt(request.query.page || '0');
-    const size = Math.min(parseInt(request.query.size || '10'), 50); // Max 50 per page
-    const userId = request.query.userId;
+    const size = Math.min(parseInt(request.query.size || '20'), 50);
 
-    // Track topic popularity
     redis.incrementTopicPopularity(topic);
 
-    // Try cache first
-    const cacheKey = `${topic}:${page}:${size}`;
+    // Cache key is deterministic (same for all students)
+    const cacheKey = `feed:${topic}:${page}:${size}`;
     const cached = await redis.getCachedQuestions(cacheKey);
-    
     if (cached) {
-      logger.debug({ topic, page }, 'Cache hit');
+      logger.debug({ topic, page }, 'Feed cache hit');
       return reply.send({
         questions: cached,
         topic,
         totalQuestions: cached.length,
-        source: 'BoonScroll (cached)',
+        source: 'BoonScroll',
         generatedAt: new Date().toISOString(),
         hasMore: cached.length === size,
         nextPage: cached.length === size ? page + 1 : undefined,
       });
     }
 
-    // Get user's viewed questions to exclude
-    let excludeIds: string[] = [];
-    if (userId) {
-      excludeIds = await redis.getViewedQuestions(userId);
-    }
+    const result = await es.getTopicQuestionsOrdered(topic, page, size);
 
-    // Search Elasticsearch
-    const result = await es.getTopicQuestions(topic, page, size, excludeIds);
-
-    // Cache results
     if (result.hits.length > 0) {
       await redis.cacheQuestions(cacheKey, result.hits);
-    }
-
-    // Track user's viewed questions
-    if (userId) {
-      for (const q of result.hits) {
-        await redis.trackViewedQuestion(userId, q.id);
-      }
-    }
-
-    const response: QuestionsResponse = {
-      questions: result.hits.map(q => ({
-        id: q.id,
-        question: q.question,
-        answer: q.answer,
-        imageUrl: '', // Will be generated by frontend
-      })),
-      topic,
-      totalQuestions: result.total,
-      source: 'BoonScroll',
-      generatedAt: new Date().toISOString(),
-      hasMore: result.hits.length === size && (page + 1) * size < result.total,
-      nextPage: result.hits.length === size ? page + 1 : undefined,
-    };
-
-    return reply.send(response);
-  });
-
-  /**
-   * POST /api/v1/questions
-   * Get questions (legacy endpoint for compatibility)
-   */
-  app.post<{
-    Body: GetQuestionsRequest;
-  }>('/questions', {
-    schema: {
-      description: 'Get questions for a topic (legacy)',
-      tags: ['Questions'],
-      body: {
-        type: 'object',
-        properties: {
-          topic: { type: 'string' },
-          count: { type: 'number', default: 20 },
-          userId: { type: 'string' },
-        },
-        required: ['topic'],
-      },
-    },
-  }, async (request, reply) => {
-    const { topic, count = 20, userId } = request.body;
-
-    // Track popularity
-    redis.incrementTopicPopularity(topic);
-
-    let excludeIds: string[] = [];
-    if (userId) {
-      excludeIds = await redis.getViewedQuestions(userId);
-    }
-
-    const result = await es.searchQuestions({
-      topic,
-      size: Math.min(count, 50),
-      fuzzyMatch: true,
-      excludeIds,
-    });
-
-    // Track viewed
-    if (userId) {
-      for (const q of result.hits) {
-        await redis.trackViewedQuestion(userId, q.id);
-      }
     }
 
     return reply.send({
@@ -162,61 +111,63 @@ export async function questionsRoutes(app: FastifyInstance) {
         id: q.id,
         question: q.question,
         answer: q.answer,
-        imageUrl: '',
+        topic: q.topic,
+        imageUrl: q.imageUrl || '',
       })),
       topic,
       totalQuestions: result.total,
       source: 'BoonScroll',
       generatedAt: new Date().toISOString(),
+      hasMore: result.hits.length === size,
+      nextPage: result.hits.length === size ? page + 1 : undefined,
+    });
+  });
+
+  // ─── Legacy / compatibility endpoints ────────────────────────
+
+  /**
+   * GET /api/v1/questions/:topic
+   * Kept for backward compatibility — proxies to the ordered feed.
+   */
+  app.get<{
+    Params: { topic: string };
+    Querystring: { page?: string; size?: string };
+  }>('/questions/:topic', {
+    schema: { description: 'Get questions for a topic (pagination)', tags: ['Questions'] },
+  }, async (request, reply) => {
+    const { topic } = request.params;
+    const page = parseInt(request.query.page || '0');
+    const size = Math.min(parseInt(request.query.size || '20'), 50);
+
+    redis.incrementTopicPopularity(topic);
+
+    const result = await es.getTopicQuestionsOrdered(topic, page, size);
+
+    return reply.send({
+      questions: result.hits.map(q => ({
+        id: q.id,
+        question: q.question,
+        answer: q.answer,
+        topic: q.topic,
+        imageUrl: q.imageUrl || '',
+      })),
+      topic,
+      totalQuestions: result.total,
+      source: 'BoonScroll',
+      generatedAt: new Date().toISOString(),
+      hasMore: result.hits.length === size,
+      nextPage: result.hits.length === size ? page + 1 : undefined,
     });
   });
 
   /**
    * POST /api/v1/questions/:id/view
-   * Track question view (for analytics)
    */
   app.post<{
     Params: { id: string };
-    Body: { userId?: string };
   }>('/questions/:id/view', async (request, reply) => {
     const { id } = request.params;
-    const { userId } = request.body || {};
-
-    // Increment view count (async, non-blocking)
     es.incrementViewCount(id).catch(() => {});
-
-    if (userId) {
-      await redis.trackViewedQuestion(userId, id);
-    }
-
     return reply.send({ success: true });
-  });
-
-  /**
-   * GET /api/v1/questions/random
-   * Get random questions across all topics
-   */
-  app.get<{
-    Querystring: { count?: string; userId?: string };
-  }>('/questions/random', async (request, reply) => {
-    const count = Math.min(parseInt(request.query.count || '5'), 20);
-    const userId = request.query.userId;
-
-    let excludeIds: string[] = [];
-    if (userId) {
-      excludeIds = await redis.getViewedQuestions(userId);
-    }
-
-    const result = await es.searchQuestions({
-      size: count,
-      excludeIds,
-    });
-
-    return reply.send({
-      questions: result.hits,
-      totalQuestions: result.total,
-      source: 'BoonScroll Random',
-      generatedAt: new Date().toISOString(),
-    });
   });
 }

@@ -1,9 +1,8 @@
 package com.upscmaster.app.data.repository
 
-import com.google.gson.Gson
 import com.upscmaster.app.data.api.BoonScrollApiService
+import com.upscmaster.app.data.model.FeedTopic
 import com.upscmaster.app.data.model.Question
-import com.upscmaster.app.data.model.QuestionRequest
 import com.upscmaster.app.data.model.QuestionResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,88 +16,49 @@ sealed class ApiResult<out T> {
 
 @Singleton
 class QuestionRepository @Inject constructor(
-    private val apiService: BoonScrollApiService,
-    private val gson: Gson
+    private val apiService: BoonScrollApiService
 ) {
-    // List of UPSC topics for random rotation
-    private val upscTopics = listOf(
-        "Indian Constitution",
-        "Indian History",
-        "Geography of India",
-        "Indian Economy",
-        "Indian Polity",
-        "Environment and Ecology",
-        "Science and Technology",
-        "Current Affairs",
-        "Art and Culture",
-        "Ancient India",
-        "Medieval India",
-        "Modern India",
-        "Physical Geography",
-        "Indian Agriculture",
-        "Indian Rivers",
-        "Mountain Ranges of India",
-        "Indian National Movement",
-        "Constitutional Amendments",
-        "Fundamental Rights",
-        "Directive Principles",
-        "Indian Parliament",
-        "Supreme Court of India",
-        "Election Commission",
-        "Five Year Plans",
-        "Indian Foreign Policy",
-        "International Organizations",
-        "Indian Defence",
-        "Space Technology India",
-        "Biodiversity",
-        "Climate Change"
-    )
     
-    private var usedTopics = mutableSetOf<String>()
-    
-    fun getRandomTopic(): String {
-        // Reset if all topics used
-        if (usedTopics.size >= upscTopics.size - 5) {
-            usedTopics.clear()
+    /**
+     * Fetch the ordered list of topics from the shared feed.
+     * All students see the same topic order.
+     */
+    suspend fun fetchFeedTopics(): ApiResult<List<FeedTopic>> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val response = apiService.getFeedTopics()
+                if (response.topics.isEmpty()) {
+                    ApiResult.Error("No topics available yet. Content is being prepared.")
+                } else {
+                    ApiResult.Success(response.topics)
+                }
+            } catch (e: java.net.UnknownHostException) {
+                ApiResult.Error("Unable to connect. Please check your internet connection.", e)
+            } catch (e: java.net.SocketTimeoutException) {
+                ApiResult.Error("Connection timed out. Please try again.", e)
+            } catch (e: Exception) {
+                ApiResult.Error("Failed to load topics: ${e.javaClass.simpleName}", e)
+            }
         }
-        
-        val availableTopics = upscTopics.filter { it !in usedTopics }
-        val topic = availableTopics.random()
-        usedTopics.add(topic)
-        return topic
-    }
-    
-    fun getSuggestedTopics(currentTopic: String): List<String> {
-        // Return related topics based on current topic
-        val relatedTopicsMap = mapOf(
-            "Indian Constitution" to listOf("Fundamental Rights", "Directive Principles", "Constitutional Amendments"),
-            "Indian History" to listOf("Ancient India", "Medieval India", "Modern India"),
-            "Geography of India" to listOf("Physical Geography", "Indian Rivers", "Mountain Ranges of India"),
-            "Indian Economy" to listOf("Five Year Plans", "Indian Agriculture", "Indian Foreign Policy"),
-            "Indian Polity" to listOf("Indian Parliament", "Supreme Court of India", "Election Commission"),
-            "Environment and Ecology" to listOf("Biodiversity", "Climate Change", "Indian Rivers"),
-        )
-        
-        return relatedTopicsMap[currentTopic] 
-            ?: upscTopics.filter { it != currentTopic }.shuffled().take(3)
     }
     
     /**
-     * Fetch questions with pagination support for infinite scroll
-     * Uses the new BoonScroll Elasticsearch API
+     * Fetch ordered questions for a topic from the shared feed.
+     * Batch 1: page=0, size=20 → questions 1-20
+     * Batch 2: page=1, size=20 → questions 21-40
+     * Batch 3: page=2, size=10 → questions 41-50
      */
-    suspend fun fetchQuestions(topic: String, count: Int, page: Int = 0, userId: String? = null): ApiResult<QuestionResponse> {
+    suspend fun fetchFeedQuestions(topic: String, page: Int = 0, size: Int = 20): ApiResult<QuestionResponse> {
         return withContext(Dispatchers.IO) {
             try {
-                val response = apiService.getQuestions(
+                val response = apiService.getFeedQuestions(
                     topic = topic,
                     page = page,
-                    size = count,
-                    userId = userId
+                    size = size
                 )
                 
                 if (response.questions.isEmpty()) {
-                    ApiResult.Error("No questions found for this topic. Try another topic.")
+                    ApiResult.Error("No questions found for this topic.")
                 } else {
                     ApiResult.Success(response)
                 }
@@ -108,8 +68,6 @@ class QuestionRepository @Inject constructor(
                 ApiResult.Error("Connection timed out. Please try again.", e)
             } catch (e: retrofit2.HttpException) {
                 ApiResult.Error("Server error (${e.code()}). Please try again later.", e)
-            } catch (e: com.google.gson.JsonSyntaxException) {
-                ApiResult.Error("Invalid response format: ${e.message}", e)
             } catch (e: Exception) {
                 ApiResult.Error("Something went wrong: ${e.javaClass.simpleName}", e)
             }
@@ -117,27 +75,28 @@ class QuestionRepository @Inject constructor(
     }
     
     /**
-     * Search questions with fuzzy matching
-     * Great for partial search and typo tolerance
+     * Search questions with fuzzy matching.
+     * Search overrides the feed — user can explore any topic.
      */
-    suspend fun searchQuestions(query: String, size: Int = 20, page: Int = 0, userId: String? = null): ApiResult<QuestionResponse> {
+    suspend fun searchQuestions(query: String, size: Int = 20, page: Int = 0): ApiResult<QuestionResponse> {
         return withContext(Dispatchers.IO) {
             try {
                 val searchResponse = apiService.searchQuestions(
                     query = query,
                     size = size,
-                    page = page,
-                    userId = userId
+                    page = page
                 )
                 
                 val response = QuestionResponse(
                     questions = searchResponse.questions,
                     topic = query,
                     totalQuestions = searchResponse.totalResults,
-                    source = "BoonScroll",
+                    source = if (searchResponse.sourceType == "web") "AI Generated" else "BoonScroll",
                     generatedAt = System.currentTimeMillis().toString(),
                     hasMore = searchResponse.hasMore,
-                    nextPage = searchResponse.nextPage
+                    nextPage = searchResponse.nextPage,
+                    sourceType = searchResponse.sourceType,
+                    overview = searchResponse.overview
                 )
                 
                 if (response.questions.isEmpty()) {
@@ -145,27 +104,16 @@ class QuestionRepository @Inject constructor(
                 } else {
                     ApiResult.Success(response)
                 }
+            } catch (e: java.net.UnknownHostException) {
+                ApiResult.Error("Unable to connect. Please check your internet connection.", e)
+            } catch (e: java.net.SocketTimeoutException) {
+                ApiResult.Error("Search is taking too long. AI may be busy — please try again in a moment.", e)
+            } catch (e: retrofit2.HttpException) {
+                ApiResult.Error("Server error (${e.code()}). Please try again later.", e)
             } catch (e: Exception) {
-                ApiResult.Error("Search failed: ${e.message}", e)
+                ApiResult.Error("Search failed. Please try again.", e)
             }
         }
-    }
-    
-    /**
-     * Load more questions for infinite scroll
-     */
-    suspend fun loadMoreQuestions(topic: String, page: Int, userId: String? = null): ApiResult<QuestionResponse> {
-        return fetchQuestions(topic, count = 10, page = page, userId = userId)
-    }
-    
-    // Fetch 5 questions for random mode
-    suspend fun fetchRandomQuestions(topic: String): ApiResult<QuestionResponse> {
-        return fetchQuestions(topic, 5)
-    }
-    
-    // Fetch questions for search mode with infinite scroll
-    suspend fun fetchSearchQuestions(topic: String, page: Int = 0): ApiResult<QuestionResponse> {
-        return fetchQuestions(topic, 10, page)
     }
     
     /**
@@ -179,20 +127,6 @@ class QuestionRepository @Inject constructor(
                 response.suggestions
             } catch (e: Exception) {
                 emptyList()
-            }
-        }
-    }
-    
-    /**
-     * Get popular topics
-     */
-    suspend fun getPopularTopics(): List<String> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val response = apiService.getPopularTopics()
-                response.topics
-            } catch (e: Exception) {
-                upscTopics.shuffled().take(5)
             }
         }
     }

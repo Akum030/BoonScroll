@@ -34,6 +34,10 @@ const buildServer = async (): Promise<FastifyInstance> => {
     credentials: true,
   });
 
+  // Initialize services BEFORE registering rate-limit (it needs a live Redis client)
+  await ElasticsearchService.getInstance().initialize();
+  await RedisService.getInstance().initialize();
+
   // Rate limiting - 1000 requests per minute per IP (scales for millions)
   await app.register(rateLimit, {
     max: config.rateLimitMax,
@@ -64,35 +68,11 @@ const buildServer = async (): Promise<FastifyInstance> => {
     routePrefix: '/docs',
   });
 
-  // Initialize services
-  await ElasticsearchService.getInstance().initialize();
-  await RedisService.getInstance().initialize();
-
   // Register routes
   await app.register(healthRoutes, { prefix: '/api/v1' });
   await app.register(questionsRoutes, { prefix: '/api/v1' });
   await app.register(topicsRoutes, { prefix: '/api/v1' });
   await app.register(searchRoutes, { prefix: '/api/v1' });
-
-  // Legacy endpoint for backward compatibility with current n8n webhook
-  app.post('/webhook/lets_upsc', async (request, reply) => {
-    const { topic, count } = request.body as { topic: string; count: number };
-    
-    // Redirect to new search endpoint
-    const questions = await ElasticsearchService.getInstance().searchQuestions({
-      topic,
-      size: count || 20,
-      fuzzyMatch: true,
-    });
-
-    return reply.send({
-      questions: questions.hits,
-      topic,
-      totalQuestions: questions.total,
-      source: 'BoonScroll Elasticsearch',
-      generatedAt: new Date().toISOString(),
-    });
-  });
 
   // Global error handler
   app.setErrorHandler((error, request, reply) => {

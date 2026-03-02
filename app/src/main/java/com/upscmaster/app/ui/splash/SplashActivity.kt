@@ -19,6 +19,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -261,13 +262,46 @@ fun DynamicSplashScreen(onAnimationComplete: () -> Unit) {
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "B",
-                    fontSize = 48.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White,
-                    textAlign = TextAlign.Center
-                )
+                // Book icon: two pages + spine
+                Box(contentAlignment = Alignment.Center) {
+                    // Left page
+                    Box(
+                        modifier = Modifier
+                            .offset(x = (-13).dp)
+                            .width(28.dp)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp))
+                            .background(Color.White.copy(alpha = 0.92f))
+                    )
+                    // Right page (slightly translucent for depth)
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 13.dp)
+                            .width(28.dp)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(topEnd = 5.dp, bottomEnd = 5.dp))
+                            .background(Color.White.copy(alpha = 0.72f))
+                    )
+                    // Book spine
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(36.dp)
+                            .background(Color(0xFFFF8F00))
+                    )
+                    // Gold sparkle star (top-right of logo)
+                    Box(
+                        modifier = Modifier
+                            .offset(x = 28.dp, y = (-28).dp)
+                    ) {
+                        Text(
+                            text = "✦",
+                            fontSize = 14.sp,
+                            color = Color.White,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
             }
             
             Spacer(modifier = Modifier.height(32.dp))
@@ -305,7 +339,7 @@ fun DynamicSplashScreen(onAnimationComplete: () -> Unit) {
                     Spacer(modifier = Modifier.height(16.dp))
                     
                     Text(
-                        text = "powered by BoonScroll",
+                        text = "Powered by Aidhunik",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFFFD700),

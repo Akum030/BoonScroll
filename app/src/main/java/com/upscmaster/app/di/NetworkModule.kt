@@ -12,18 +12,18 @@ import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
-import javax.inject.Named
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
     
-    // BoonScroll API - Elasticsearch backed (primary)
-    private const val BOONSCROLL_BASE_URL = "https://api.boonscroll.in/"
-    
-    // Legacy n8n endpoint (fallback)
-    private const val LEGACY_BASE_URL = "https://n8n.backend.lehana.in/"
+    // BoonScroll API - Elasticsearch backed
+    // Production: boonscroll.lehana.in (Traefik reverse proxy)
+    // Development: local IP on same WiFi network
+    private const val BOONSCROLL_BASE_URL = "http://192.168.29.117:3000/"
+    // TODO: For production deployment, switch to:
+    // private const val BOONSCROLL_BASE_URL = "https://boonscroll.lehana.in/"
     
     @Provides
     @Singleton
@@ -40,8 +40,8 @@ object NetworkModule {
         
         return OkHttpClient.Builder()
             .addInterceptor(loggingInterceptor)
-            .connectTimeout(15, TimeUnit.SECONDS)  // Reduced for faster Elasticsearch
-            .readTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(30, TimeUnit.SECONDS)  // Increased for AI fallback responses
+            .readTimeout(90, TimeUnit.SECONDS)     // AI generation can take up to 90s
             .writeTimeout(15, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
@@ -49,8 +49,7 @@ object NetworkModule {
     
     @Provides
     @Singleton
-    @Named("boonscroll")
-    fun provideBoonScrollRetrofit(okHttpClient: OkHttpClient, gson: Gson): Retrofit {
+    fun provideRetrofit(okHttpClient: OkHttpClient, gson: Gson): Retrofit {
         return Retrofit.Builder()
             .baseUrl(BOONSCROLL_BASE_URL)
             .client(okHttpClient)
@@ -60,18 +59,7 @@ object NetworkModule {
     
     @Provides
     @Singleton
-    @Named("legacy")
-    fun provideLegacyRetrofit(okHttpClient: OkHttpClient, gson: Gson): Retrofit {
-        return Retrofit.Builder()
-            .baseUrl(LEGACY_BASE_URL)
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create(gson))
-            .build()
-    }
-    
-    @Provides
-    @Singleton
-    fun provideBoonScrollApiService(@Named("boonscroll") retrofit: Retrofit): BoonScrollApiService {
+    fun provideBoonScrollApiService(retrofit: Retrofit): BoonScrollApiService {
         return retrofit.create(BoonScrollApiService::class.java)
     }
 }

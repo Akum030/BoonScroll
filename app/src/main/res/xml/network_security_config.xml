@@ -6,6 +6,13 @@
             <certificates src="user" />
         </trust-anchors>
     </base-config>
+    <!-- Allow HTTP for local development -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.29.117</domain>
+        <domain includeSubdomains="false">192.168.29.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">n8n.backend.lehana.in</domain>
         <trust-anchors>

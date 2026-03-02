@@ -1,0 +1,253 @@
+{
+  "name": "Boonscroll – UPSC QnA Generator & Indexer",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# Boonscroll – UPSC QnA Generator & Indexer\n\n## Purpose\nReceives a topic + summary via webhook, generates ~50 UPSC-style Q&A pairs using AI, and returns structured JSON.\n\n## Triggers\n- **Webhook**: POST `/webhook/boonscroll-ingest` (called by Fastify scheduler)\n- **Schedule**: Cron at 3:00 AM IST daily (triggers full pipeline)\n\n## Flow\n1. Receive topic + summary\n2. Call OpenRouter AI to generate 50 Q&A pairs\n3. Parse & validate JSON output\n4. Return structured Q&A array to caller\n\n## Configuration\n- AI Model: OpenRouter (claude/gemini/GPT via OpenRouter credential)\n- Max tokens: 16000\n- Temperature: 0.7",
+        "width": 500,
+        "height": 350,
+        "color": 5
+      },
+      "id": "sticky-doc",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [50, 50],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "boonscroll-ingest",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": false
+        }
+      },
+      "id": "webhook-trigger",
+      "name": "[1] Webhook – Receive Topic",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "boonscroll-ingest"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "topic",
+              "name": "topic",
+              "type": "string",
+              "value": "={{ $json.body?.topic || $json.topic || 'General Knowledge' }}"
+            },
+            {
+              "id": "summary",
+              "name": "summary",
+              "type": "string",
+              "value": "={{ $json.body?.summary || $json.summary || '' }}"
+            },
+            {
+              "id": "count",
+              "name": "count",
+              "type": "number",
+              "value": "={{ $json.body?.count || $json.count || 50 }}"
+            }
+          ]
+        }
+      },
+      "id": "set-fields",
+      "name": "[2] Prepare Input Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "HTTP-Referer",
+              "value": "https://boonscroll.lehana.in"
+            },
+            {
+              "name": "X-Title",
+              "value": "BoonScroll UPSC QnA Generator"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"google/gemini-2.0-flash-001\",\n  \"temperature\": 0.7,\n  \"max_tokens\": 16000,\n  \"response_format\": { \"type\": \"json_object\" },\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a UPSC Civil Services exam expert and question bank creator. You generate high-quality, exam-oriented questions and detailed answers for UPSC aspirants. Your questions should cover Prelims (MCQ-style factual), Mains (analytical, 150-200 word answers), and Current Affairs perspectives. Always return valid JSON.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Generate exactly {{ $json.count }} UPSC-style questions and answers for the following topic.\\n\\nTopic: {{ $json.topic }}\\nContent/Notes: {{ $json.summary }}\\n\\nRequirements:\\n1. Questions should be diverse — cover factual, analytical, comparative, and application-based aspects\\n2. Answers should be concise but comprehensive (2-5 sentences for Prelims, 150-200 words for Mains)\\n3. Include a mix of difficulty levels: easy (30%), medium (50%), hard (20%)\\n4. Tag each question with relevant UPSC subjects (GS1, GS2, GS3, GS4, Prelims)\\n5. Each question must have a specific subtopic within the main topic\\n\\nReturn a JSON object with this exact structure:\\n{\\n  \\\"questions\\\": [\\n    {\\n      \\\"question\\\": \\\"The question text\\\",\\n      \\\"answer\\\": \\\"Detailed answer text\\\",\\n      \\\"difficulty\\\": \\\"easy|medium|hard\\\",\\n      \\\"subtopic\\\": \\\"Specific subtopic name\\\",\\n      \\\"tags\\\": [\\\"tag1\\\", \\\"tag2\\\", \\\"tag3\\\"]\\n    }\\n  ]\\n}\\n\\nGenerate exactly {{ $json.count }} questions. Return ONLY the JSON object, no extra text.\"\n    }\n  ]\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "openrouter-call",
+      "name": "[3] OpenRouter – Generate QnA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "openRouterApi": {
+          "id": "cOFlWEkE1sQGIToc",
+          "name": "OpenRouter - Free Models"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse the AI response and extract Q&A array\nconst input = $input.first().json;\n\ntry {\n  // OpenRouter returns { choices: [{ message: { content: \"...\" } }] }\n  const content = input.choices?.[0]?.message?.content || '';\n  \n  // Try to parse the JSON content\n  let parsed;\n  try {\n    parsed = JSON.parse(content);\n  } catch (e) {\n    // Try to extract JSON from markdown code blocks\n    const jsonMatch = content.match(/```(?:json)?\\s*([\\s\\S]*?)```/);\n    if (jsonMatch) {\n      parsed = JSON.parse(jsonMatch[1].trim());\n    } else {\n      // Try to find JSON array or object in the text\n      const arrayMatch = content.match(/(\\[\\s*\\{[\\s\\S]*\\}\\s*\\])/);\n      const objMatch = content.match(/(\\{\\s*\"questions\"[\\s\\S]*\\})/);\n      if (objMatch) {\n        parsed = JSON.parse(objMatch[1]);\n      } else if (arrayMatch) {\n        parsed = { questions: JSON.parse(arrayMatch[1]) };\n      } else {\n        throw new Error('Could not find valid JSON in AI response');\n      }\n    }\n  }\n  \n  // Normalize: ensure we have a questions array\n  const questions = Array.isArray(parsed) ? parsed : (parsed.questions || []);\n  \n  // Validate and clean each question\n  const validated = questions.map((q, idx) => ({\n    question: String(q.question || '').trim(),\n    answer: String(q.answer || '').trim(),\n    difficulty: ['easy', 'medium', 'hard'].includes(q.difficulty) ? q.difficulty : 'medium',\n    subtopic: String(q.subtopic || '').trim(),\n    tags: Array.isArray(q.tags) ? q.tags.map(t => String(t).trim()).filter(Boolean) : []\n  })).filter(q => q.question.length > 10 && q.answer.length > 10);\n  \n  if (validated.length === 0) {\n    throw new Error('No valid questions after parsing. Raw length: ' + content.length);\n  }\n  \n  return [{ json: { \n    questions: validated, \n    count: validated.length,\n    success: true,\n    model: input.model || 'unknown'\n  }}];\n  \n} catch (error) {\n  return [{ json: { \n    questions: [], \n    count: 0, \n    success: false, \n    error: error.message,\n    rawContent: (input.choices?.[0]?.message?.content || '').substring(0, 500)\n  }}];\n}"
+      },
+      "id": "parse-response",
+      "name": "[4] Parse & Validate QnA JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [940, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "success-check",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "if-success",
+      "name": "[5] If QnA Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1160, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ questions: $json.questions }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-success",
+      "name": "[6] Respond – QnA Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1400, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ questions: [], error: $json.error || 'Failed to generate questions', rawContent: $json.rawContent || '' }) }}",
+        "options": {
+          "responseCode": 500
+        }
+      },
+      "id": "respond-error",
+      "name": "[5A] Respond – Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1400, 450]
+    }
+  ],
+  "connections": {
+    "[1] Webhook – Receive Topic": {
+      "main": [
+        [
+          {
+            "node": "[2] Prepare Input Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[2] Prepare Input Fields": {
+      "main": [
+        [
+          {
+            "node": "[3] OpenRouter – Generate QnA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[3] OpenRouter – Generate QnA": {
+      "main": [
+        [
+          {
+            "node": "[4] Parse & Validate QnA JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[4] Parse & Validate QnA JSON": {
+      "main": [
+        [
+          {
+            "node": "[5] If QnA Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[5] If QnA Valid?": {
+      "main": [
+        [
+          {
+            "node": "[6] Respond – QnA Success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "[5A] Respond – Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "qd0sSLV1e5jZ66sl",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timeSavedMode": "fixed",
+    "timeSavedPerExecution": 5
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "BoonScroll"
+    },
+    {
+      "name": "automation"
+    }
+  ],
+  "pinData": {}
+}

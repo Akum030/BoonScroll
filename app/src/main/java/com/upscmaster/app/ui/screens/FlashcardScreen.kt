@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.upscmaster.app.data.local.SessionManager
+import com.upscmaster.app.data.model.FlashcardMode
 import com.upscmaster.app.data.model.FlashcardState
 import com.upscmaster.app.data.model.User
 import com.upscmaster.app.data.model.UserStats
@@ -45,9 +46,9 @@ fun FlashcardScreen(
     onToggleAnswer: () -> Unit,
     onRetry: () -> Unit,
     onDismissDialog: () -> Unit,
-    onFetchMore: () -> Unit,
-    onSelectSuggestedTopic: (String) -> Unit,
-    onSwitchToRandom: () -> Unit,
+    onContinueTopic: () -> Unit,
+    onNextTopicFromDialog: () -> Unit,
+    onSwitchToFeed: () -> Unit,
     onDismissLoginPrompt: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
@@ -71,7 +72,7 @@ fun FlashcardScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 8.dp),
+                    .padding(top = 4.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -167,7 +168,7 @@ fun FlashcardScreen(
                                 source = state.source,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 6.dp)
+                                    .padding(vertical = 2.dp)
                             )
                             
                             // Flashcard
@@ -194,7 +195,7 @@ fun FlashcardScreen(
                                 canGoForward = state.currentIndex < state.totalQuestions - 1,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
+                                    .padding(vertical = 2.dp)
                             )
                         }
                     }
@@ -206,11 +207,12 @@ fun FlashcardScreen(
         if (state.showEndOfTopicDialog) {
             EndOfTopicDialog(
                 topic = state.topic,
-                suggestedTopics = state.suggestedTopics,
+                currentBatch = state.currentBatch,
+                mode = state.mode,
                 onDismiss = onDismissDialog,
-                onFetchMore = onFetchMore,
-                onSelectTopic = onSelectSuggestedTopic,
-                onSwitchToRandom = onSwitchToRandom
+                onContinueTopic = onContinueTopic,
+                onNextTopic = onNextTopicFromDialog,
+                onSwitchToFeed = onSwitchToFeed
             )
         }
         

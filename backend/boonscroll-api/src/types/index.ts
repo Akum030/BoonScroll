@@ -9,9 +9,13 @@ export interface Question {
   difficulty?: 'easy' | 'medium' | 'hard';
   tags?: string[];
   sourcePageNumber?: number;
+  sourceType?: 'owner-notes' | 'web' | 'ai-generated'; // Track content origin
   generatedAt?: string;
   viewCount?: number;
   relevanceScore?: number;
+  topicOrder?: number;    // Deterministic ordering across topics
+  questionOrder?: number; // Deterministic ordering within a topic
+  imageUrl?: string;
 }
 
 // Topic types
@@ -24,6 +28,21 @@ export interface Topic {
 export interface Subtopic {
   name: string;
   questionCount: number;
+}
+
+// Topic record tracked in Elasticsearch for processed topics
+export interface TopicRecord {
+  name: string;
+  summary: string;
+  processedAt: string;
+  questionCount: number;
+  topicOrder: number;
+}
+
+// Document topic extracted from Google Docs
+export interface DocumentTopic {
+  name: string;
+  summary: string;
 }
 
 // Search types
@@ -71,6 +90,13 @@ export interface QuestionsResponse {
   nextPage?: number;
 }
 
+// Feed response for shared feed
+export interface FeedTopicsResponse {
+  topics: { name: string; questionCount: number; topicOrder: number }[];
+  totalTopics: number;
+  totalQuestions: number;
+}
+
 export interface TopicsResponse {
   topics: Topic[];
   popularTopics: string[];
@@ -99,13 +125,4 @@ export interface ProcessedPage {
   topic: string;
   questionsGenerated: number;
   processedAt: string;
-}
-
-// User tracking types
-export interface UserProgress {
-  userId: string;
-  currentTopic: string;
-  questionsViewed: number;
-  lastIndex: number;
-  viewedQuestionIds: string[];
 }

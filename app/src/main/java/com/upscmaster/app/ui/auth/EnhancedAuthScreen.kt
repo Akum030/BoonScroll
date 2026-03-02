@@ -1,82 +1,49 @@
 package com.upscmaster.app.ui.auth
 
+import android.annotation.SuppressLint
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
-fun EnhancedAuthScreen(
-    googleEnabled: Boolean,
-    message: String?,
-    isWorking: Boolean,
-    firebaseReady: Boolean,
-    onSkip: () -> Unit,
-    onEmailLogin: (email: String, password: String, name: String, isSignUp: Boolean) -> Unit,
-    onGoogleLogin: () -> Unit,
-    onForgotPassword: (email: String) -> Unit
+fun DescopeAuthScreen(
+    onAuthSuccess: (userId: String, name: String, email: String) -> Unit,
+    onSkip: () -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var isSignUp by remember { mutableStateOf(false) }
-    
-    // Animation states
     var animationStarted by remember { mutableStateOf(false) }
-    
-    LaunchedEffect(Unit) {
-        animationStarted = true
-    }
-    
-    // Background animation
-    val infiniteTransition = rememberInfiniteTransition(label = "background")
-    val backgroundOffset by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
+    var webViewLoaded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { animationStarted = true }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "bg")
+    val bgOffset by infiniteTransition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(4000, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
-        ),
-        label = "backgroundOffset"
-    )
-    
-    // Card animations
-    val cardScale by animateFloatAsState(
-        targetValue = if (animationStarted) 1f else 0.8f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "cardScale"
-    )
-    
-    val contentAlpha by animateFloatAsState(
-        targetValue = if (animationStarted) 1f else 0f,
-        animationSpec = tween(800, delayMillis = 300),
-        label = "contentAlpha"
+        ), label = "bgOffset"
     )
 
     Box(
@@ -85,44 +52,34 @@ fun EnhancedAuthScreen(
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFF0A0A2E).copy(alpha = 1f - backgroundOffset * 0.3f),
-                        Color(0xFF1A237E).copy(alpha = 0.9f + backgroundOffset * 0.1f),
-                        Color(0xFF000051).copy(alpha = 1f - backgroundOffset * 0.2f),
-                        Color(0xFF3F51B5).copy(alpha = 0.7f + backgroundOffset * 0.3f),
-                        Color(0xFF9C27B0).copy(alpha = 0.5f + backgroundOffset * 0.4f),
-                        Color(0xFF673AB7).copy(alpha = 0.6f + backgroundOffset * 0.4f)
+                        Color(0xFF0A0A2E),
+                        Color(0xFF1A237E),
+                        Color(0xFF000051),
+                        Color(0xFF3F51B5).copy(alpha = 0.7f),
+                        Color(0xFF9C27B0).copy(alpha = 0.5f)
                     ),
-                    center = androidx.compose.ui.geometry.Offset(
-                        0.5f + kotlin.math.sin(backgroundOffset * 2 * kotlin.math.PI).toFloat() * 0.1f,
-                        0.5f + kotlin.math.cos(backgroundOffset * 2 * kotlin.math.PI).toFloat() * 0.1f
-                    ),
-                    radius = 1200f + backgroundOffset * 300f
+                    radius = 1200f + bgOffset * 300f
                 )
             )
     ) {
-        
-        // Animated particles in background
-        repeat(12) { index ->
-            val angle = (index * 30f) + (backgroundOffset * 360f)
-            val distance = 150f + (index * 20f) + (backgroundOffset * 50f)
+        // Animated particles
+        repeat(8) { idx ->
+            val angle = (idx * 45f) + (bgOffset * 360f)
+            val distance = 120f + (idx * 25f)
             val x = kotlin.math.cos(Math.toRadians(angle.toDouble())).toFloat() * distance
             val y = kotlin.math.sin(Math.toRadians(angle.toDouble())).toFloat() * distance
-            
-            val particleScale by infiniteTransition.animateFloat(
-                initialValue = 0.3f,
-                targetValue = 1.2f,
+            val ps by infiniteTransition.animateFloat(
+                initialValue = 0.3f, targetValue = 1.2f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween((1500 + index * 200), easing = EaseInOutCubic),
+                    animation = tween(1500 + idx * 200, easing = EaseInOutCubic),
                     repeatMode = RepeatMode.Reverse
-                ),
-                label = "particle$index"
+                ), label = "p$idx"
             )
-            
             Box(
                 modifier = Modifier
                     .offset(x.dp, y.dp)
-                    .size((8 + index).dp)
-                    .scale(particleScale)
+                    .size((6 + idx).dp)
+                    .scale(ps)
                     .clip(CircleShape)
                     .background(
                         brush = Brush.radialGradient(
@@ -135,44 +92,33 @@ fun EnhancedAuthScreen(
                     )
             )
         }
-        
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .statusBarsPadding()
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            // Animated header
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Animated logo
             AnimatedVisibility(
                 visible = animationStarted,
-                enter = fadeIn(
-                    animationSpec = tween(1000)
-                ) + slideInVertically(
-                    animationSpec = tween(800),
-                    initialOffsetY = { -it / 2 }
-                )
+                enter = fadeIn(tween(1000)) + slideInVertically(tween(800)) { -it / 2 }
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Pulsing logo
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val logoScale by infiniteTransition.animateFloat(
-                        initialValue = 1f,
-                        targetValue = 1.1f,
+                        initialValue = 1f, targetValue = 1.08f,
                         animationSpec = infiniteRepeatable(
                             animation = tween(2000, easing = EaseInOutCubic),
                             repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "logoScale"
+                        ), label = "logo"
                     )
-                    
+
                     Box(
                         modifier = Modifier
-                            .size(80.dp)
+                            .size(72.dp)
                             .scale(logoScale)
                             .clip(CircleShape)
                             .background(
@@ -188,346 +134,231 @@ fun EnhancedAuthScreen(
                     ) {
                         Text(
                             text = "Z",
-                            fontSize = 36.sp,
+                            fontSize = 32.sp,
                             fontWeight = FontWeight.Black,
                             color = Color.White
                         )
                     }
-                    
-                    Spacer(modifier = Modifier.height(24.dp))
-                    
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
                     Text(
                         text = "Welcome to Zenith",
-                        fontSize = 32.sp,
+                        fontSize = 28.sp,
                         fontWeight = FontWeight.Black,
                         color = Color.White,
                         letterSpacing = 1.sp
                     )
-                    
-                    Spacer(modifier = Modifier.height(8.dp))
-                    
+
                     Text(
-                        text = "Master UPSC with Smart Learning",
-                        fontSize = 16.sp,
-                        color = Color(0xFFFFD700),
-                        letterSpacing = 0.5.sp
-                    )
-                    
-                    Spacer(modifier = Modifier.height(12.dp))
-                    
-                    Text(
-                        text = "powered by Aidhunik",
-                        fontSize = 16.sp,
+                        text = "Powered by Aidhunik",
+                        fontSize = 14.sp,
                         color = Color(0xFFFFD700),
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 3.sp
+                        letterSpacing = 2.sp
                     )
                 }
             }
-            
+
             Spacer(modifier = Modifier.height(16.dp))
-            
-            // Main login card with intense animations
+
+            // Descope WebView Card
             AnimatedVisibility(
                 visible = animationStarted,
-                enter = fadeIn(
-                    animationSpec = tween(800, delayMillis = 500)
-                ) + scaleIn(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
+                enter = fadeIn(tween(800, delayMillis = 500)) + scaleIn(
+                    spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
                     initialScale = 0.8f
                 )
             ) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .scale(cardScale),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color.White.copy(alpha = 0.95f)
-                    ),
-                    elevation = CardDefaults.cardElevation(
-                        defaultElevation = 20.dp
-                    )
+                        .weight(1f),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 16.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Mode toggle with animation
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Color.Gray.copy(alpha = 0.1f),
-                                    RoundedCornerShape(25.dp)
-                                )
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            listOf("Sign In", "Sign Up").forEachIndexed { index, text ->
-                                val isSelected = (index == 1) == isSignUp
-                                
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .background(
-                                            if (isSelected) {
-                                                Brush.horizontalGradient(
-                                                    colors = listOf(
-                                                        Color(0xFF1A237E),
-                                                        Color(0xFF3F51B5)
-                                                    )
-                                                )
-                                            } else {
-                                                Brush.horizontalGradient(
-                                                    colors = listOf(Color.Transparent, Color.Transparent)
-                                                )
-                                            },
-                                            shape = RoundedCornerShape(20.dp)
-                                        )
-                                        .clickable { isSignUp = (index == 1) }
-                                        .padding(vertical = 12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = text,
-                                        color = if (isSelected) Color.White else Color(0xFF1A237E),
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 16.sp
-                                    )
-                                }
-                            }
-                        }
-                        
-                        Spacer(modifier = Modifier.height(24.dp))
-                        
-                        // Form fields with animations
-                        AnimatedVisibility(
-                            visible = isSignUp,
-                            enter = slideInVertically() + fadeIn(),
-                            exit = slideOutVertically() + fadeOut()
-                        ) {
-                            OutlinedTextField(
-                                value = name,
-                                onValueChange = { name = it },
-                                label = { Text("Full Name") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Person, contentDescription = null)
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = Color(0xFF3F51B5),
-                                    focusedLabelColor = Color(0xFF3F51B5),
-                                    focusedTextColor = Color.Black,
-                                    unfocusedTextColor = Color.Black,
-                                    cursorColor = Color(0xFF3F51B5)
-                                )
-                            )
-                        }
-                        
-                        if (isSignUp) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                        }
-                        
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            label = { Text("Email") },
-                            leadingIcon = {
-                                Icon(Icons.Default.Email, contentDescription = null)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF3F51B5),
-                                focusedLabelColor = Color(0xFF3F51B5),
-                                focusedTextColor = Color.Black,
-                                unfocusedTextColor = Color.Black,
-                                cursorColor = Color(0xFF3F51B5)
-                            )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        DescopeWebView(
+                            onAuthSuccess = onAuthSuccess,
+                            onLoaded = { webViewLoaded = true },
+                            modifier = Modifier.fillMaxSize()
                         )
-                        
-                        Spacer(modifier = Modifier.height(16.dp))
-                        
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text("Password") },
-                            leadingIcon = {
-                                Icon(Icons.Default.Lock, contentDescription = null)
-                            },
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFF3F51B5),
-                                focusedLabelColor = Color(0xFF3F51B5),
-                                focusedTextColor = Color.Black,
-                                unfocusedTextColor = Color.Black,
-                                cursorColor = Color(0xFF3F51B5)
-                            )
-                        )
-                        
-                        Spacer(modifier = Modifier.height(24.dp))
-                        
-                        // Action button with gradient
-                        Button(
-                            onClick = {
-                                onEmailLogin(email, password, name, isSignUp)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.Transparent
-                            ),
-                            enabled = !isWorking && firebaseReady
-                        ) {
+                        if (!webViewLoaded) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(
-                                        brush = Brush.horizontalGradient(
-                                            colors = listOf(
-                                                Color(0xFF1A237E),
-                                                Color(0xFF3F51B5),
-                                                Color(0xFF9C27B0)
-                                            )
-                                        ),
-                                        shape = RoundedCornerShape(16.dp)
-                                    ),
+                                    .background(Color.White),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (isWorking) {
-                                    CircularProgressIndicator(
-                                        color = Color.White,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                } else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    CircularProgressIndicator(color = Color(0xFF3F51B5))
+                                    Spacer(modifier = Modifier.height(12.dp))
                                     Text(
-                                        text = if (isSignUp) "Create Account" else "Sign In",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        text = "Loading login...",
+                                        fontSize = 14.sp,
+                                        color = Color.Gray
                                     )
                                 }
                             }
-                        }
-                        
-                        // Error message
-                        if (!message.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = Color(0xFFFFEBEE)
-                                )
-                            ) {
-                                Text(
-                                    text = message,
-                                    fontSize = 14.sp,
-                                    color = Color(0xFFB00020),
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(12.dp)
-                                )
-                            }
-                        }
-                        
-                        Spacer(modifier = Modifier.height(16.dp))
-                        
-                        // Forgot password
-                        if (!isSignUp && email.isNotBlank()) {
-                            TextButton(
-                                onClick = { onForgotPassword(email) },
-                                enabled = !isWorking
-                            ) {
-                                Text(
-                                    text = "Forgot password?",
-                                    fontSize = 14.sp,
-                                    color = Color(0xFF3F51B5)
-                                )
-                            }
-                        }
-                        
-                        Spacer(modifier = Modifier.height(16.dp))
-                        
-                        // Google login button
-                        OutlinedButton(
-                            onClick = onGoogleLogin,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            enabled = googleEnabled && !isWorking,
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color(0xFF1A237E)
-                            )
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AccountCircle,
-                                    contentDescription = null,
-                                    tint = Color(0xFF4285F4),
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = "Continue with Google",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-                        
-                        if (!firebaseReady || !googleEnabled) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = if (!firebaseReady) "Firebase not ready" else "Google login not configured",
-                                fontSize = 12.sp,
-                                color = Color.Gray,
-                                textAlign = TextAlign.Center
-                            )
                         }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
 
-        // Skip button with pulse animation
+        // Skip button
         val skipScale by infiniteTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.1f,
+            initialValue = 1f, targetValue = 1.1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(1500, easing = EaseInOutCubic),
                 repeatMode = RepeatMode.Reverse
-            ),
-            label = "skipScale"
+            ), label = "skip"
         )
-        
+
         TextButton(
             onClick = onSkip,
             modifier = Modifier
                 .align(Alignment.TopEnd)
+                .statusBarsPadding()
                 .padding(16.dp)
                 .scale(skipScale)
         ) {
             Text(
-                text = "Skip",
+                text = "Skip →",
                 color = Color(0xFFFFD700),
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp
             )
         }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun DescopeWebView(
+    onAuthSuccess: (userId: String, name: String, email: String) -> Unit,
+    onLoaded: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AndroidView(
+        factory = { context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                settings.setSupportMultipleWindows(false)
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                settings.cacheMode = WebSettings.LOAD_DEFAULT
+
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage?): Boolean {
+                        android.util.Log.d("DescopeWV", "${consoleMessage?.messageLevel()}: ${consoleMessage?.message()} [line ${consoleMessage?.lineNumber()}]")
+                        return true
+                    }
+                }
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        // Give the web component a moment to render
+                        Handler(Looper.getMainLooper()).postDelayed({ onLoaded() }, 500)
+                    }
+                }
+
+                addJavascriptInterface(
+                    DescopeJSBridge(onAuthSuccess),
+                    "AndroidBridge"
+                )
+
+                val html = """
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+                        <script src="https://unpkg.com/@descope/web-component@latest/dist/index.js" onerror="console.error('[Descope] FAILED to load script from CDN'); document.getElementById('error').textContent='Failed to load auth. Check internet.'; document.getElementById('error').style.display='block'; document.getElementById('loading').style.display='none';"></script>
+                        <style>
+                            * { box-sizing: border-box; margin: 0; padding: 0; }
+                            html, body { width: 100%; height: 100%; background: white; font-family: system-ui, -apple-system, sans-serif; overflow-x: hidden; }
+                            descope-wc { width: 100%; }
+                            .error-msg { color: #B00020; text-align: center; padding: 16px; font-size: 14px; display: none; }
+                            .loading { text-align: center; padding: 40px; color: #888; font-size: 16px; }
+                        </style>
+                    </head>
+                    <body>
+                        <div id="loading" class="loading">Setting up secure login...</div>
+                        <div id="error" class="error-msg"></div>
+                        <descope-wc
+                            project-id="P32OxoFpY0ihVvncEbabQARqzw8I"
+                            flow-id="passwords-with-explicit-sign-up"
+                        ></descope-wc>
+                        <script>
+                            console.log('[Descope] Page loaded, checking wc element');
+                            var wc = document.querySelector('descope-wc');
+                            if (wc) {
+                                console.log('[Descope] WC element found, adding listeners');
+                                wc.addEventListener('ready', function() {
+                                    document.getElementById('loading').style.display = 'none';
+                                });
+                                wc.addEventListener('success', function(e) {
+                                    try {
+                                        document.getElementById('loading').style.display = 'none';
+                                        var detail = e.detail || {};
+                                        var user = detail.user || {};
+                                        var userId = user.userId || (user.loginIds && user.loginIds[0]) || '';
+                                        var name = user.name || user.givenName || '';
+                                        var email = user.email || (user.loginIds && user.loginIds[0]) || '';
+                                        if (!name && email) name = email.split('@')[0];
+                                        if (!name) name = 'User';
+                                        AndroidBridge.onAuthSuccess(userId, name, email);
+                                    } catch(err) {
+                                        document.getElementById('error').style.display = 'block';
+                                        document.getElementById('error').textContent = 'Login succeeded but failed to process: ' + err.message;
+                                    }
+                                });
+                                wc.addEventListener('error', function(e) {
+                                    document.getElementById('loading').style.display = 'none';
+                                    var msg = (e.detail && e.detail.message) || 'Authentication failed. Please try again.';
+                                    document.getElementById('error').style.display = 'block';
+                                    document.getElementById('error').textContent = msg;
+                                });
+                                setTimeout(function() {
+                                    document.getElementById('loading').style.display = 'none';
+                                }, 8000);
+                            }
+                        </script>
+                    </body>
+                    </html>
+                """.trimIndent()
+
+                loadDataWithBaseURL(
+                    "https://auth.descope.io",
+                    html,
+                    "text/html",
+                    "UTF-8",
+                    null
+                )
+            }
+        },
+        modifier = modifier
+    )
+}
+
+private class DescopeJSBridge(
+    private val onSuccess: (userId: String, name: String, email: String) -> Unit
+) {
+    @JavascriptInterface
+    fun onAuthSuccess(userId: String, name: String, email: String) {
+        Handler(Looper.getMainLooper()).post {
+            onSuccess(userId, name, email)
+        }
+    }
+
+    @JavascriptInterface
+    fun onAuthError(message: String) {
+        // Error handled in WebView HTML
     }
 }

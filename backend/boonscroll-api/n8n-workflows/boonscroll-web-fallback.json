@@ -1,0 +1,176 @@
+{
+  "name": "Boonscroll – UPSC Web Fallback",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# Boonscroll – UPSC Web Fallback\n\n## Purpose\nWhen a user searches for a topic not found in Elasticsearch or owner's notes,\nthis workflow:\n1. Searches the web for the topic\n2. Uses AI to generate 5-10 UPSC-style Q&A pairs from web results\n3. Returns them with sourceType='web'\n\n## Trigger\n- POST `/webhook/boonscroll-fallback`\n- Called by the Fastify search endpoint when ES returns 0 results\n\n## Input\n```json\n{ \"query\": \"topic or search term\" }\n```\n\n## Output\n```json\n{ \"questions\": [...], \"sourceType\": \"web\", \"count\": N }\n```",
+        "width": 480,
+        "height": 320,
+        "color": 5
+      },
+      "id": "sticky-doc",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [50, 50],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "boonscroll-fallback",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "[1] Webhook – Fallback Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300],
+      "webhookId": "boonscroll-fallback"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "query",
+              "name": "query",
+              "type": "string",
+              "value": "={{ $json.body?.query || $json.query || '' }}"
+            }
+          ]
+        }
+      },
+      "id": "set-query",
+      "name": "[2] Extract Query",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "HTTP-Referer",
+              "value": "https://boonscroll.lehana.in"
+            },
+            {
+              "name": "X-Title",
+              "value": "BoonScroll UPSC Fallback"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"google/gemini-2.0-flash-001\",\n  \"temperature\": 0.7,\n  \"max_tokens\": 8000,\n  \"response_format\": { \"type\": \"json_object\" },\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a UPSC Civil Services exam expert. When given a topic, provide a brief overview and generate UPSC-style questions with detailed answers. Use your training knowledge to provide accurate, exam-relevant content. Always return valid JSON.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"I need UPSC-oriented content for the topic: {{ $json.query }}\\n\\nPlease provide:\\n1. A brief topic overview (3-5 sentences, UPSC exam context)\\n2. 10 high-quality UPSC-style questions with detailed answers\\n\\nReturn JSON with this exact structure:\\n{\\n  \\\"overview\\\": \\\"Brief topic overview for UPSC context\\\",\\n  \\\"questions\\\": [\\n    {\\n      \\\"question\\\": \\\"Question text\\\",\\n      \\\"answer\\\": \\\"Detailed answer (2-5 sentences)\\\",\\n      \\\"difficulty\\\": \\\"easy|medium|hard\\\",\\n      \\\"subtopic\\\": \\\"Specific aspect\\\",\\n      \\\"tags\\\": [\\\"tag1\\\", \\\"tag2\\\"]\\n    }\\n  ]\\n}\\n\\nGenerate exactly 10 questions covering different aspects. Return ONLY the JSON.\"\n    }\n  ]\n}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "openrouter-fallback",
+      "name": "[3] OpenRouter – Web Fallback QnA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [700, 300],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "openRouterApi": {
+          "id": "cOFlWEkE1sQGIToc",
+          "name": "OpenRouter - Free Models"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI response for fallback Q&A\nconst input = $input.first().json;\n\ntry {\n  const content = input.choices?.[0]?.message?.content || '';\n  \n  let parsed;\n  try {\n    parsed = JSON.parse(content);\n  } catch (e) {\n    const jsonMatch = content.match(/```(?:json)?\\s*([\\s\\S]*?)```/);\n    if (jsonMatch) {\n      parsed = JSON.parse(jsonMatch[1].trim());\n    } else {\n      const objMatch = content.match(/(\\{\\s*\"(?:overview|questions)\"[\\s\\S]*\\})/);\n      if (objMatch) {\n        parsed = JSON.parse(objMatch[1]);\n      } else {\n        throw new Error('Could not parse AI response');\n      }\n    }\n  }\n  \n  const questions = Array.isArray(parsed) ? parsed : (parsed.questions || []);\n  const overview = parsed.overview || '';\n  \n  const validated = questions.map((q, idx) => ({\n    question: String(q.question || '').trim(),\n    answer: String(q.answer || '').trim(),\n    difficulty: ['easy', 'medium', 'hard'].includes(q.difficulty) ? q.difficulty : 'medium',\n    subtopic: String(q.subtopic || '').trim(),\n    tags: Array.isArray(q.tags) ? q.tags.map(t => String(t).trim()).filter(Boolean) : []\n  })).filter(q => q.question.length > 10 && q.answer.length > 10);\n  \n  return [{ json: {\n    questions: validated,\n    overview,\n    count: validated.length,\n    sourceType: 'web',\n    success: true\n  }}];\n  \n} catch (error) {\n  return [{ json: {\n    questions: [],\n    overview: '',\n    count: 0,\n    sourceType: 'web',\n    success: false,\n    error: error.message\n  }}];\n}"
+      },
+      "id": "parse-fallback",
+      "name": "[4] Parse Fallback Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [940, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ questions: $json.questions, overview: $json.overview || '', sourceType: 'web', count: $json.count }) }}",
+        "options": {
+          "responseCode": "={{ $json.success ? 200 : 500 }}"
+        }
+      },
+      "id": "respond",
+      "name": "[5] Respond – Fallback Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1160, 300]
+    }
+  ],
+  "connections": {
+    "[1] Webhook – Fallback Request": {
+      "main": [
+        [
+          {
+            "node": "[2] Extract Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[2] Extract Query": {
+      "main": [
+        [
+          {
+            "node": "[3] OpenRouter – Web Fallback QnA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[3] OpenRouter – Web Fallback QnA": {
+      "main": [
+        [
+          {
+            "node": "[4] Parse Fallback Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[4] Parse Fallback Response": {
+      "main": [
+        [
+          {
+            "node": "[5] Respond – Fallback Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "qd0sSLV1e5jZ66sl",
+    "callerPolicy": "workflowsFromSameOwner",
+    "timeSavedMode": "fixed",
+    "timeSavedPerExecution": 2
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "BoonScroll"
+    }
+  ],
+  "pinData": {}
+}

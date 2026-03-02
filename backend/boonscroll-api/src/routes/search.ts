@@ -2,6 +2,60 @@ import { FastifyInstance } from 'fastify';
 import { ElasticsearchService } from '../services/elasticsearch';
 import { RedisService } from '../services/redis';
 import { SearchRequest } from '../types';
+import { config } from '../config';
+import { logger } from '../utils/logger';
+import axios from 'axios';
+
+/**
+ * Call the n8n fallback webhook to generate AI-powered Q&A
+ * when a topic is not found in Elasticsearch.
+ * Returns formatted questions or empty array on failure.
+ */
+async function fetchFallbackQuestions(query: string): Promise<{
+  questions: any[];
+  overview: string;
+  sourceType: string;
+}> {
+  try {
+    logger.info({ query }, 'Triggering Groq AI fallback via n8n');
+    const response = await axios.post(
+      config.n8nFallbackWebhookUrl,
+      { topic: query, count: 20 },
+      {
+        timeout: 120_000, // 120s — Groq AI generation
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
+
+    const data = response.data;
+    const raw: any[] = Array.isArray(data)
+      ? data
+      : data.questions ?? [];
+
+    const questions = raw.map((q: any, idx: number) => ({
+      id: `fallback_${Date.now()}_${idx}`,
+      question: q.question || '',
+      answer: q.answer || '',
+      topic: query,
+      subtopic: q.subtopic || '',
+      category: 'general',
+      difficulty: q.difficulty || 'medium',
+      tags: q.tags || [],
+      sourceType: 'web',
+      imageUrl: '',
+    }));
+
+    logger.info({ query, count: questions.length }, 'Fallback returned questions');
+    return {
+      questions,
+      overview: data.overview || '',
+      sourceType: 'web',
+    };
+  } catch (error: any) {
+    logger.error({ error: error.message, query }, 'Fallback webhook failed');
+    return { questions: [], overview: '', sourceType: 'web' };
+  }
+}
 
 export async function searchRoutes(app: FastifyInstance) {
   const es = ElasticsearchService.getInstance();
@@ -60,6 +114,32 @@ export async function searchRoutes(app: FastifyInstance) {
       difficulty,
       excludeIds,
     });
+
+    // If no results found in ES, trigger web fallback via n8n
+    if (result.total === 0 && pageNum === 0) {
+      logger.info({ query: q }, 'No ES results — triggering web fallback');
+      const fallback = await fetchFallbackQuestions(q);
+
+      if (fallback.questions.length > 0) {
+        return reply.send({
+          questions: fallback.questions.map(fq => ({
+            id: fq.id,
+            question: fq.question,
+            answer: fq.answer,
+            topic: fq.topic,
+            imageUrl: '',
+            sourceType: 'web',
+          })),
+          query: q,
+          totalResults: fallback.questions.length,
+          took: 0,
+          hasMore: false,
+          nextPage: undefined,
+          sourceType: 'web',
+          overview: fallback.overview,
+        });
+      }
+    }
 
     return reply.send({
       questions: result.hits.map(q => ({

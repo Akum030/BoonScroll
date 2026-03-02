@@ -3,6 +3,7 @@ package com.upscmaster.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.upscmaster.app.data.local.SessionManager
+import com.upscmaster.app.data.model.FeedTopic
 import com.upscmaster.app.data.model.FlashcardMode
 import com.upscmaster.app.data.model.FlashcardState
 import com.upscmaster.app.data.model.Question
@@ -37,11 +38,9 @@ class FlashcardViewModel @Inject constructor(
     private val _userStats = MutableStateFlow(UserStats())
     val userStats: StateFlow<UserStats> = _userStats.asStateFlow()
     
-    // Local points from SessionManager (reliable)
     private val _localPoints = MutableStateFlow(0)
     val localPoints: StateFlow<Int> = _localPoints.asStateFlow()
     
-    // Local stats as StateFlow
     private val _localStats = MutableStateFlow<Map<String, Int>>(emptyMap())
     val localStats: StateFlow<Map<String, Int>> = _localStats.asStateFlow()
     
@@ -49,38 +48,38 @@ class FlashcardViewModel @Inject constructor(
     val showLoginPrompt: StateFlow<Boolean> = _showLoginPrompt.asStateFlow()
     
     private var questions = mutableListOf<Question>()
-    private var currentQuestionIndexInTopic = 0
+    private var feedTopics = mutableListOf<FeedTopic>()
+    private var currentTopicIdx = 0
+    private var currentBatch = 1  // 1, 2, or 3
     private var hasInitialLoad = false
-    private var lastQuestionIndex = -1 // Track last question for "back once" feature
+    private var lastQuestionIndex = -1
+    
+    // Batch sizes: batch 1 = 20, batch 2 = 20, batch 3 = 10
+    private fun getBatchSize(batch: Int): Int = when (batch) {
+        1 -> 20
+        2 -> 20
+        3 -> 10
+        else -> 20
+    }
     
     init {
-        // Don't load immediately - wait for UI to be ready
         _state.update { it.copy(isLoading = false, error = null) }
-        // Load local points and stats immediately
         refreshLocalStats()
-        // Seed local user info so profile icon persists after relaunch
         updateLocalUserAndStats()
         loadUserData()
     }
     
     private fun loadUserData() {
-        // Always seed from local storage first
         updateLocalUserAndStats()
-
         val userId = sessionManager.getUserId()
         if (!userId.isNullOrEmpty() && !sessionManager.isGuest()) {
             viewModelScope.launch {
-                // Load user
                 userRepository.getUser(userId).onSuccess { user ->
                     _userState.value = user
                 }
-                
-                // Load stats
                 userRepository.getStats(userId).onSuccess { stats ->
                     _userStats.value = stats ?: UserStats()
                 }
-                
-                // Observe user updates
                 userRepository.observeUser(userId).collect { user ->
                     _userState.value = user
                 }
@@ -90,7 +89,6 @@ class FlashcardViewModel @Inject constructor(
 
     private fun updateLocalUserAndStats() {
         if (!sessionManager.isLoggedIn()) return
-
         val userId = sessionManager.getUserId()
         if (userId.isNullOrEmpty()) return
 
@@ -111,7 +109,6 @@ class FlashcardViewModel @Inject constructor(
         )
     }
     
-    // Refresh local points and stats
     fun refreshLocalStats() {
         _localPoints.value = sessionManager.getUserPoints()
         _localStats.value = mapOf(
@@ -125,110 +122,150 @@ class FlashcardViewModel @Inject constructor(
     fun ensureInitialLoad() {
         if (!hasInitialLoad) {
             hasInitialLoad = true
-            
-            // For guest users, load a default topic
-            if (sessionManager.isGuest()) {
-                loadDefaultTopicForGuest()
-            } else {
-                loadRandomTopic()
-            }
+            loadFeedTopics()
         }
     }
     
-    private fun loadDefaultTopicForGuest() {
+    /**
+     * Load the ordered list of topics from the shared feed,
+     * then load the first batch of questions for the first topic.
+     */
+    private fun loadFeedTopics() {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, error = null, showAnswer = true) }
+            _state.update { it.copy(isLoading = true, error = null) }
             
-            val defaultTopic = "Indian Constitution" // Default topic for guests
-            
-            when (val result = repository.fetchRandomQuestions(defaultTopic)) {
+            when (val result = repository.fetchFeedTopics()) {
                 is ApiResult.Success -> {
-                    questions.clear()
-                    questions.addAll(result.data.questions)
-                    currentQuestionIndexInTopic = 0
+                    feedTopics.clear()
+                    feedTopics.addAll(result.data)
+                    currentTopicIdx = 0
+                    currentBatch = 1
                     
-                    _state.update { 
+                    _state.update {
                         it.copy(
-                            currentQuestion = questions.firstOrNull(),
-                            currentIndex = 0,
-                            totalQuestions = questions.size,
-                            topic = result.data.topic.ifEmpty { defaultTopic },
-                            source = result.data.source,
-                            isLoading = false,
-                            error = null,
-                            mode = FlashcardMode.RANDOM,
-                            questionsInCurrentTopic = questions.size,
-                            showAnswer = false
+                            topicList = result.data,
+                            currentTopicIndex = 0
                         )
+                    }
+                    
+                    // Load first batch of the first topic
+                    if (feedTopics.isNotEmpty()) {
+                        loadBatch(feedTopics[0].name, batch = 1)
+                    } else {
+                        _state.update {
+                            it.copy(isLoading = false, error = "No topics available yet.")
+                        }
                     }
                 }
                 is ApiResult.Error -> {
-                    // Auto-retry once after 2 seconds instead of showing error
-                    _state.update { 
-                        it.copy(
-                            isLoading = true,
-                            error = null
-                        )
+                    _state.update {
+                        it.copy(isLoading = false, error = result.message)
                     }
-                    kotlinx.coroutines.delay(2000)
-                    loadRandomTopic() // Retry
                 }
             }
         }
     }
     
-    fun loadRandomTopic() {
+    /**
+     * Load a specific batch of questions for a topic.
+     * batch 1: page 0, size 20
+     * batch 2: page 1, size 20
+     * batch 3: page 2, size 10
+     */
+    private fun loadBatch(topic: String, batch: Int) {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null, showAnswer = false) }
             
-            val topic = repository.getRandomTopic()
+            val page = batch - 1
+            val size = getBatchSize(batch)
             
-            when (val result = repository.fetchRandomQuestions(topic)) {
+            when (val result = repository.fetchFeedQuestions(topic, page, size)) {
                 is ApiResult.Success -> {
                     questions.clear()
                     questions.addAll(result.data.questions)
-                    currentQuestionIndexInTopic = 0
+                    currentBatch = batch
                     
-                    _state.update { 
+                    val totalInTopic = result.data.totalQuestions
+                    val consumed = when (batch) {
+                        1 -> 0
+                        2 -> 20
+                        3 -> 40
+                        else -> 0
+                    }
+                    val remaining = (totalInTopic - consumed - questions.size).coerceAtLeast(0)
+                    
+                    _state.update {
                         it.copy(
                             currentQuestion = questions.firstOrNull(),
                             currentIndex = 0,
                             totalQuestions = questions.size,
                             topic = result.data.topic.ifEmpty { topic },
-                            source = result.data.source,
+                            source = "BoonScroll",
                             isLoading = false,
                             error = null,
-                            mode = FlashcardMode.RANDOM,
-                            questionsInCurrentTopic = questions.size,
-                            showAnswer = false
+                            mode = FlashcardMode.FEED,
+                            questionsInCurrentBatch = questions.size,
+                            showAnswer = false,
+                            currentBatch = batch,
+                            questionsRemainingInTopic = remaining,
+                            canGoBackToPrevious = false,
+                            showEndOfTopicDialog = false
                         )
                     }
                 }
                 is ApiResult.Error -> {
-                    _state.update { 
-                        it.copy(
-                            isLoading = false, 
-                            error = result.message
-                        )
+                    // Retry once after delay
+                    _state.update { it.copy(isLoading = true, error = null) }
+                    kotlinx.coroutines.delay(2000)
+                    // On second failure, show error
+                    when (val retry = repository.fetchFeedQuestions(topic, page, size)) {
+                        is ApiResult.Success -> {
+                            questions.clear()
+                            questions.addAll(retry.data.questions)
+                            currentBatch = batch
+                            _state.update {
+                                it.copy(
+                                    currentQuestion = questions.firstOrNull(),
+                                    currentIndex = 0,
+                                    totalQuestions = questions.size,
+                                    topic = retry.data.topic.ifEmpty { topic },
+                                    source = "BoonScroll",
+                                    isLoading = false,
+                                    error = null,
+                                    mode = FlashcardMode.FEED,
+                                    questionsInCurrentBatch = questions.size,
+                                    showAnswer = false,
+                                    currentBatch = batch,
+                                    canGoBackToPrevious = false
+                                )
+                            }
+                        }
+                        is ApiResult.Error -> {
+                            _state.update {
+                                it.copy(isLoading = false, error = retry.message)
+                            }
+                        }
                     }
                 }
             }
         }
     }
     
+    /**
+     * Search for a topic — overrides the feed with search results.
+     */
     fun searchTopic(topic: String) {
         if (topic.isBlank()) return
         
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null, showAnswer = false) }
             
-            when (val result = repository.fetchSearchQuestions(topic)) {
+            when (val result = repository.searchQuestions(topic)) {
                 is ApiResult.Success -> {
                     questions.clear()
                     questions.addAll(result.data.questions)
-                    currentQuestionIndexInTopic = 0
                     
-                    _state.update { 
+                    _state.update {
                         it.copy(
                             currentQuestion = questions.firstOrNull(),
                             currentIndex = 0,
@@ -238,23 +275,42 @@ class FlashcardViewModel @Inject constructor(
                             isLoading = false,
                             error = null,
                             mode = FlashcardMode.SEARCH,
-                            questionsInCurrentTopic = questions.size,
-                            suggestedTopics = repository.getSuggestedTopics(topic),
+                            questionsInCurrentBatch = questions.size,
                             showAnswer = false,
-                            showEndOfTopicDialog = false
+                            showEndOfTopicDialog = false,
+                            canGoBackToPrevious = false
                         )
                     }
                 }
                 is ApiResult.Error -> {
-                    // Auto-retry search
-                    _state.update { 
-                        it.copy(
-                            isLoading = true,
-                            error = null
-                        )
-                    }
+                    _state.update { it.copy(isLoading = true, error = null) }
                     kotlinx.coroutines.delay(2000)
-                    searchTopic(topic) // Retry same topic
+                    // Retry
+                    when (val retry = repository.searchQuestions(topic)) {
+                        is ApiResult.Success -> {
+                            questions.clear()
+                            questions.addAll(retry.data.questions)
+                            _state.update {
+                                it.copy(
+                                    currentQuestion = questions.firstOrNull(),
+                                    currentIndex = 0,
+                                    totalQuestions = questions.size,
+                                    topic = retry.data.topic.ifEmpty { topic },
+                                    source = retry.data.source,
+                                    isLoading = false,
+                                    mode = FlashcardMode.SEARCH,
+                                    questionsInCurrentBatch = questions.size,
+                                    showAnswer = false,
+                                    showEndOfTopicDialog = false
+                                )
+                            }
+                        }
+                        is ApiResult.Error -> {
+                            _state.update {
+                                it.copy(isLoading = false, error = retry.message)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -265,7 +321,6 @@ class FlashcardViewModel @Inject constructor(
         if (sessionManager.isGuest()) {
             val guestCount = sessionManager.getGuestQuestionCount()
             if (guestCount >= 5) {
-                // Guest has viewed 5 questions, prompt login
                 _showLoginPrompt.value = true
                 return
             }
@@ -275,41 +330,36 @@ class FlashcardViewModel @Inject constructor(
         val currentIndex = _state.value.currentIndex
         
         if (currentIndex < questions.size - 1) {
-            // Move to next question in current set
             val nextIndex = currentIndex + 1
-            lastQuestionIndex = currentIndex // Save for potential back action
+            lastQuestionIndex = currentIndex
             
-            _state.update { 
+            _state.update {
                 it.copy(
                     currentQuestion = questions[nextIndex],
                     currentIndex = nextIndex,
                     showAnswer = false,
-                    canGoBackToPrevious = true // Can go back to previous question
+                    canGoBackToPrevious = true
                 )
             }
-            currentQuestionIndexInTopic++
             
-            // Award points and track
             pointsManager.awardPointsForSwipe()
             pointsManager.trackQuestionViewed(_state.value.topic)
-            refreshLocalStats() // Update local points display
+            refreshLocalStats()
         } else {
-            // End of current questions
-            lastQuestionIndex = -1 // Reset when loading new topic
+            // End of current batch
+            lastQuestionIndex = -1
             when (_state.value.mode) {
-                FlashcardMode.RANDOM -> {
-                    // Auto-load next random topic (if not guest or within limit)
-                    if (!sessionManager.isGuest() || sessionManager.getGuestQuestionCount() < 5) {
-                        loadRandomTopic()
+                FlashcardMode.FEED -> {
+                    if (currentBatch < 3) {
+                        // Show dialog to continue this topic (next batch)
+                        _state.update { it.copy(showEndOfTopicDialog = true) }
                     } else {
-                        _showLoginPrompt.value = true
+                        // All 3 batches done (50 questions) — auto-move to next topic
+                        moveToNextTopic()
                     }
                 }
                 FlashcardMode.SEARCH -> {
-                    // Show end of topic dialog
-                    _state.update { 
-                        it.copy(showEndOfTopicDialog = true)
-                    }
+                    _state.update { it.copy(showEndOfTopicDialog = true) }
                 }
             }
         }
@@ -317,30 +367,25 @@ class FlashcardViewModel @Inject constructor(
     
     fun previousQuestion() {
         val currentIndex = _state.value.currentIndex
-        
-        // Only allow going back to the immediate previous question
         if (currentIndex > 0 && _state.value.canGoBackToPrevious) {
             val prevIndex = currentIndex - 1
-            _state.update { 
+            _state.update {
                 it.copy(
                     currentQuestion = questions[prevIndex],
                     currentIndex = prevIndex,
                     showAnswer = false,
-                    canGoBackToPrevious = false // Can't go back again
+                    canGoBackToPrevious = false
                 )
             }
-            currentQuestionIndexInTopic--
             lastQuestionIndex = -1
         }
     }
     
     fun toggleAnswer() {
         _state.update { it.copy(showAnswer = !it.showAnswer) }
-        
-        // Award points when answer is revealed
         if (_state.value.showAnswer) {
             pointsManager.awardPointsForAnswerReveal()
-            refreshLocalStats() // Update local points display
+            refreshLocalStats()
         }
     }
     
@@ -352,47 +397,82 @@ class FlashcardViewModel @Inject constructor(
         _state.update { it.copy(showEndOfTopicDialog = false) }
     }
     
-    fun fetchMoreQuestions() {
+    /**
+     * "Continue this topic" — load the next batch (20 more or 10 more).
+     */
+    fun continueCurrentTopic() {
         dismissEndOfTopicDialog()
-        searchTopic(_state.value.topic)
+        val topic = _state.value.topic
+        val nextBatch = currentBatch + 1
+        if (nextBatch <= 3) {
+            loadBatch(topic, nextBatch)
+        } else {
+            moveToNextTopic()
+        }
     }
     
-    fun selectSuggestedTopic(topic: String) {
+    /**
+     * Move to the next topic in the deterministic feed order.
+     */
+    fun moveToNextTopic() {
         dismissEndOfTopicDialog()
-        searchTopic(topic)
+        if (feedTopics.isEmpty()) {
+            loadFeedTopics()
+            return
+        }
+        
+        currentTopicIdx = (currentTopicIdx + 1) % feedTopics.size
+        currentBatch = 1
+        
+        _state.update { it.copy(currentTopicIndex = currentTopicIdx) }
+        loadBatch(feedTopics[currentTopicIdx].name, batch = 1)
     }
     
-    fun switchToRandomMode() {
+    /**
+     * Go back to the previous topic.
+     */
+    fun moveToPreviousTopic() {
         dismissEndOfTopicDialog()
-        loadRandomTopic()
+        if (feedTopics.isEmpty()) return
+        
+        currentTopicIdx = if (currentTopicIdx > 0) currentTopicIdx - 1 else feedTopics.size - 1
+        currentBatch = 1
+        
+        _state.update { it.copy(currentTopicIndex = currentTopicIdx) }
+        loadBatch(feedTopics[currentTopicIdx].name, batch = 1)
+    }
+    
+    /**
+     * Switch back to the feed from search mode.
+     */
+    fun switchToFeed() {
+        dismissEndOfTopicDialog()
+        if (feedTopics.isEmpty()) {
+            loadFeedTopics()
+        } else {
+            loadBatch(feedTopics[currentTopicIdx].name, batch = 1)
+        }
     }
     
     fun retry() {
         when (_state.value.mode) {
-            FlashcardMode.RANDOM -> loadRandomTopic()
+            FlashcardMode.FEED -> {
+                if (feedTopics.isEmpty()) {
+                    loadFeedTopics()
+                } else {
+                    loadBatch(feedTopics[currentTopicIdx].name, currentBatch)
+                }
+            }
             FlashcardMode.SEARCH -> searchTopic(_state.value.topic)
         }
     }
     
     fun nextTopic() {
-        // Switch to random mode and load a new random topic
-        when (_state.value.mode) {
-            FlashcardMode.SEARCH -> {
-                // Switch to random mode for topic exploration
-                _state.update { it.copy(mode = FlashcardMode.RANDOM) }
-                loadRandomTopic()
-            }
-            FlashcardMode.RANDOM -> {
-                // Load next random topic
-                loadRandomTopic()
-            }
-        }
+        moveToNextTopic()
     }
     
     fun previousTopic() {
-        // For now, just load random topic
-        // In future, could implement topic history
-        loadRandomTopic()
+        moveToPreviousTopic()
     }
     
     fun logout(context: android.content.Context) {

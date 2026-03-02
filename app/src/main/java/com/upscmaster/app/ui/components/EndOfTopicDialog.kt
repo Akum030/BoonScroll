@@ -1,7 +1,6 @@
 package com.upscmaster.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -10,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -18,17 +16,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.upscmaster.app.data.model.FlashcardMode
 import com.upscmaster.app.ui.theme.*
 
 @Composable
 fun EndOfTopicDialog(
     topic: String,
-    suggestedTopics: List<String>,
+    currentBatch: Int,
+    mode: FlashcardMode,
     onDismiss: () -> Unit,
-    onFetchMore: () -> Unit,
-    onSelectTopic: (String) -> Unit,
-    onSwitchToRandom: () -> Unit
+    onContinueTopic: () -> Unit,
+    onNextTopic: () -> Unit,
+    onSwitchToFeed: () -> Unit
 ) {
+    val nextBatchSize = when (currentBatch) {
+        1 -> 20
+        2 -> 10
+        else -> 0
+    }
+    val hasMoreInTopic = currentBatch < 3 && mode == FlashcardMode.FEED
+    
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -73,7 +80,7 @@ fun EndOfTopicDialog(
                 Spacer(modifier = Modifier.height(20.dp))
                 
                 Text(
-                    text = "Great Job! 🎉",
+                    text = "Great Job! \uD83C\uDF89",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = OnSurface
@@ -82,7 +89,10 @@ fun EndOfTopicDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 
                 Text(
-                    text = "You've completed all questions on\n\"$topic\"",
+                    text = if (hasMoreInTopic)
+                        "You've completed ${currentBatch * 20} questions on\n\"$topic\""
+                    else
+                        "You've completed all questions on\n\"$topic\"",
                     style = MaterialTheme.typography.bodyMedium,
                     color = OnSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -90,32 +100,34 @@ fun EndOfTopicDialog(
                 
                 Spacer(modifier = Modifier.height(24.dp))
                 
-                // Fetch More Button
-                Button(
-                    onClick = onFetchMore,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Primary)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Fetch More Questions",
-                        fontWeight = FontWeight.SemiBold
-                    )
+                // Continue this topic button (if more batches available)
+                if (hasMoreInTopic) {
+                    Button(
+                        onClick = onContinueTopic,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Primary)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Continue ($nextBatchSize more questions)",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
                 
-                Spacer(modifier = Modifier.height(12.dp))
-                
-                // Random Mode Button
+                // Next Topic Button
                 OutlinedButton(
-                    onClick = onSwitchToRandom,
+                    onClick = onNextTopic,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
@@ -125,47 +137,46 @@ fun EndOfTopicDialog(
                     )
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Shuffle,
+                        imageVector = Icons.Default.SkipNext,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Explore Random Topics",
+                        text = "Next Topic",
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 
-                // Suggested Topics
-                if (suggestedTopics.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(24.dp))
-                    
-                    Text(
-                        text = "Related Topics",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = OnSurface,
-                        modifier = Modifier.align(Alignment.Start)
-                    )
-                    
+                // Back to Feed button (only in search mode)
+                if (mode == FlashcardMode.SEARCH) {
                     Spacer(modifier = Modifier.height(12.dp))
                     
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    OutlinedButton(
+                        onClick = onSwitchToFeed,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = OnSurfaceVariant
+                        )
                     ) {
-                        suggestedTopics.forEach { suggestedTopic ->
-                            SuggestedTopicChip(
-                                topic = suggestedTopic,
-                                onClick = { onSelectTopic(suggestedTopic) }
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.ViewList,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Back to Feed",
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
                 
                 Spacer(modifier = Modifier.height(16.dp))
                 
-                // Close button
                 TextButton(onClick = onDismiss) {
                     Text(
                         text = "Close",
@@ -173,53 +184,6 @@ fun EndOfTopicDialog(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SuggestedTopicChip(
-    topic: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = SurfaceVariant
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Topic,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = Primary
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = topic,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = OnSurface
-                )
-            }
-            Icon(
-                imageVector = Icons.Default.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = OnSurfaceVariant
-            )
         }
     }
 }

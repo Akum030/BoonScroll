@@ -129,3 +129,13 @@ fabric.properties
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Node.js
+node_modules/
+dist/
+backend/boonscroll-api/node_modules/
+backend/boonscroll-api/dist/
+
+# Environment variables
+.env
+backend/boonscroll-api/.env

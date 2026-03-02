@@ -1,7 +1,7 @@
 import { Client } from '@elastic/elasticsearch';
 import { config } from '../config';
 import { logger } from '../utils/logger';
-import { Question, SearchParams, SearchResult, Topic } from '../types';
+import { Question, SearchParams, SearchResult, Topic, TopicRecord, DocumentTopic } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
@@ -17,10 +17,12 @@ export class ElasticsearchService {
   private client: Client;
   private readonly questionsIndex: string;
   private readonly contentIndex: string;
+  private readonly topicsIndex: string;
 
   private constructor() {
     this.questionsIndex = config.elasticsearchIndexQuestions;
     this.contentIndex = config.elasticsearchIndexContent;
+    this.topicsIndex = 'boonscroll_topics';
     
     this.client = new Client({
       node: config.elasticsearchUrl,
@@ -30,8 +32,8 @@ export class ElasticsearchService {
       } : undefined,
       maxRetries: 3,
       requestTimeout: 30000,
-      sniffOnStart: true,
-      sniffInterval: 60000,
+      sniffOnStart: false,  // Disabled for single-node / local dev
+      sniffInterval: false as any,
     });
   }
 
@@ -151,9 +153,13 @@ export class ElasticsearchService {
               difficulty: { type: 'keyword' },
               tags: { type: 'keyword' },
               sourcePageNumber: { type: 'integer' },
+              sourceType: { type: 'keyword' },  // 'owner-notes' | 'web' | 'ai-generated'
               generatedAt: { type: 'date' },
               viewCount: { type: 'integer' },
               relevanceScore: { type: 'float' },
+              topicOrder: { type: 'integer' },
+              questionOrder: { type: 'integer' },
+              imageUrl: { type: 'keyword' },
             },
           },
         },
@@ -185,6 +191,27 @@ export class ElasticsearchService {
         },
       });
       logger.info(`Created index: ${this.contentIndex}`);
+    }
+
+    // Topics index - tracks processed topics and their order
+    const topicsExists = await this.client.indices.exists({ index: this.topicsIndex });
+    if (!topicsExists) {
+      await this.client.indices.create({
+        index: this.topicsIndex,
+        body: {
+          settings: { number_of_shards: 1, number_of_replicas: 0 },
+          mappings: {
+            properties: {
+              name: { type: 'keyword' },
+              summary: { type: 'text' },
+              processedAt: { type: 'date' },
+              questionCount: { type: 'integer' },
+              topicOrder: { type: 'integer' },
+            },
+          },
+        },
+      });
+      logger.info(`Created index: ${this.topicsIndex}`);
     }
   }
 
@@ -277,7 +304,7 @@ export class ElasticsearchService {
         { _score: 'desc' },
         { relevanceScore: 'desc' },
         { viewCount: 'desc' },
-      ],
+      ] as any,
       _source: ['id', 'question', 'answer', 'topic', 'subtopic', 'category', 'difficulty', 'tags'],
     };
 
@@ -365,9 +392,12 @@ export class ElasticsearchService {
   }
 
   /**
-   * Autocomplete suggestions for search
+   * Autocomplete suggestions for search.
+   * Uses completion suggester first, then falls back to wildcard/match_phrase_prefix
+   * so typing "con" still matches questions containing "constitution".
    */
   async getSuggestions(prefix: string, size: number = 5): Promise<string[]> {
+    // 1. Try completion suggester (matches from start of question)
     const response = await this.client.search({
       index: this.questionsIndex,
       body: {
@@ -387,8 +417,40 @@ export class ElasticsearchService {
       },
     });
 
-    const suggestions = response.suggest?.topic_suggest?.[0]?.options || [];
-    return suggestions.map((s: any) => s.text);
+    const completionSuggestions = response.suggest?.topic_suggest?.[0]?.options || [];
+    const results = (Array.isArray(completionSuggestions) ? completionSuggestions : [completionSuggestions])
+      .map((s: any) => s.text);
+
+    if (results.length >= size) return results;
+
+    // 2. Fallback: match_phrase_prefix for mid-text matches (e.g. "con" → "constitution")
+    const fallback = await this.client.search({
+      index: this.questionsIndex,
+      body: {
+        size: size - results.length,
+        _source: ['question'],
+        query: {
+          match_phrase_prefix: {
+            question: {
+              query: prefix,
+              max_expansions: 50,
+            },
+          },
+        },
+      },
+    });
+
+    const fallbackHits = (fallback.hits?.hits || []) as Array<{ _source: { question: string } }>;
+    const fallbackTexts = fallbackHits.map((h) => h._source.question);
+
+    // Deduplicate and merge
+    const merged = [...results];
+    for (const text of fallbackTexts) {
+      if (!merged.includes(text)) merged.push(text);
+      if (merged.length >= size) break;
+    }
+
+    return merged;
   }
 
   /**
@@ -472,6 +534,165 @@ export class ElasticsearchService {
     } catch (error) {
       // Non-critical, log but don't throw
       logger.warn({ error, questionId }, 'Failed to increment view count');
+    }
+  }
+
+  // ==================== Topic Management ====================
+
+  /**
+   * Get all processed topic names
+   */
+  async getProcessedTopicNames(): Promise<string[]> {
+    try {
+      const exists = await this.client.indices.exists({ index: this.topicsIndex });
+      if (!exists) return [];
+      const response = await this.client.search({
+        index: this.topicsIndex,
+        body: { size: 500, _source: ['name'] },
+      });
+      return response.hits.hits.map((hit: any) => hit._source.name);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Check if a specific topic has been processed
+   */
+  async isTopicProcessed(topicName: string): Promise<boolean> {
+    const names = await this.getProcessedTopicNames();
+    return names.some(n => n.toLowerCase() === topicName.toLowerCase());
+  }
+
+  /**
+   * Get the next topicOrder value
+   */
+  async getNextTopicOrder(): Promise<number> {
+    try {
+      const response = await this.client.search({
+        index: this.topicsIndex,
+        body: {
+          size: 1,
+          sort: [{ topicOrder: 'desc' }],
+          _source: ['topicOrder'],
+        },
+      });
+      const max = response.hits.hits[0]?._source as any;
+      return (max?.topicOrder ?? -1) + 1;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Index a processed topic record
+   */
+  async indexTopic(topic: TopicRecord): Promise<void> {
+    await this.client.index({
+      index: this.topicsIndex,
+      id: `topic_${topic.name.toLowerCase().replace(/\s+/g, '_')}`,
+      body: topic,
+      refresh: true,
+    });
+    logger.info({ topic: topic.name }, 'Topic record indexed');
+  }
+
+  /**
+   * Get all topics in deterministic order (by topicOrder)
+   */
+  async getOrderedTopics(): Promise<TopicRecord[]> {
+    try {
+      const response = await this.client.search({
+        index: this.topicsIndex,
+        body: {
+          size: 500,
+          sort: [{ topicOrder: 'asc' }],
+        },
+      });
+      return response.hits.hits.map((hit: any) => hit._source as TopicRecord);
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Get questions for a topic in deterministic order (by questionOrder)
+   * Used for the shared feed — all students see the same order
+   */
+  async getTopicQuestionsOrdered(
+    topicName: string,
+    page: number = 0,
+    pageSize: number = 20
+  ): Promise<SearchResult> {
+    try {
+      const response = await this.client.search({
+        index: this.questionsIndex,
+        body: {
+          query: {
+            match: { 'topic.keyword': topicName },
+          },
+          size: pageSize,
+          from: page * pageSize,
+          sort: [{ questionOrder: 'asc' }],
+          _source: ['id', 'question', 'answer', 'topic', 'subtopic', 'category', 'difficulty', 'tags', 'topicOrder', 'questionOrder', 'imageUrl'],
+        },
+      });
+
+      const hits = response.hits.hits.map((hit: any) => ({
+        ...hit._source,
+      }));
+      const total = typeof response.hits.total === 'number'
+        ? response.hits.total
+        : response.hits.total?.value || 0;
+
+      return { hits, total, took: response.took };
+    } catch (error) {
+      logger.error({ error, topicName }, 'Failed to get ordered topic questions');
+      return { hits: [], total: 0, took: 0 };
+    }
+  }
+
+  /**
+   * Index questions with topic order and question order
+   */
+  async indexQuestionsWithOrder(
+    questions: Omit<Question, 'id'>[],
+    topicOrder: number
+  ): Promise<void> {
+    if (questions.length === 0) return;
+
+    const operations = questions.flatMap((q, index) => [
+      { index: { _index: this.questionsIndex } },
+      {
+        ...q,
+        id: uuidv4(),
+        generatedAt: new Date().toISOString(),
+        viewCount: 0,
+        relevanceScore: 1.0,
+        topicOrder,
+        questionOrder: index,
+      },
+    ]);
+
+    const response = await this.client.bulk({
+      refresh: true,
+      body: operations,
+    });
+
+    if (response.errors) {
+      const errors = response.items.filter((item: any) => item.index?.error);
+      logger.error({ errors: errors.slice(0, 3) }, 'Some questions failed to index');
+    }
+
+    logger.info(`Indexed ${questions.length} ordered questions (topicOrder=${topicOrder})`);
+  }
+
+  async ping(): Promise<boolean> {
+    try {
+      await this.client.ping();
+      return true;
+    } catch {
+      return false;
     }
   }
 

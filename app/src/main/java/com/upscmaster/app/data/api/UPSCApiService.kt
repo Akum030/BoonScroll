@@ -1,20 +1,9 @@
 package com.upscmaster.app.data.api
 
-import com.upscmaster.app.data.model.QuestionRequest
-import com.upscmaster.app.data.model.QuestionResponse
-import okhttp3.ResponseBody
-import retrofit2.http.Body
-import retrofit2.http.POST
-
 /**
- * @deprecated Use BoonScrollApiService instead
- * This is kept for backward compatibility with the legacy n8n flow
+ * @deprecated Removed. Use BoonScrollApiService instead.
+ * This file is kept as a placeholder - the legacy n8n webhook flow has been replaced
+ * with the shared feed system backed by Elasticsearch.
  */
 @Deprecated("Use BoonScrollApiService instead")
-interface UPSCApiService {
-    
-    @POST("webhook/lets_upsc")
-    suspend fun getQuestions(
-        @Body request: QuestionRequest
-    ): ResponseBody
-}
+interface UPSCApiService

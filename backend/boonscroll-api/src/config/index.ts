@@ -29,8 +29,12 @@ const configSchema = z.object({
   googlePrivateKey: z.string().optional(),
   googleDocId: z.string().optional(),
 
+  // n8n Workflow
+  n8nWebhookUrl: z.string().default('http://localhost:5678/webhook/boonscroll-ingest'),
+  n8nFallbackWebhookUrl: z.string().default('http://localhost:5678/webhook/boonscroll-fallback'),
+
   // Scheduler
-  schedulerCronTime: z.string().default('0 4 * * *'),
+  schedulerCronTime: z.string().default('0 3 * * *'),
   schedulerPagesPerDay: z.coerce.number().default(5),
   schedulerQuestionsPerPage: z.coerce.number().default(50),
 
@@ -56,6 +60,8 @@ export const config = configSchema.parse({
   redisPassword: process.env.REDIS_PASSWORD,
   openaiApiKey: process.env.OPENAI_API_KEY,
   openaiModel: process.env.OPENAI_MODEL,
+  n8nWebhookUrl: process.env.N8N_WEBHOOK_URL,
+  n8nFallbackWebhookUrl: process.env.N8N_FALLBACK_WEBHOOK_URL,
   googleServiceAccountEmail: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
   googlePrivateKey: process.env.GOOGLE_PRIVATE_KEY,
   googleDocId: process.env.GOOGLE_DOC_ID,

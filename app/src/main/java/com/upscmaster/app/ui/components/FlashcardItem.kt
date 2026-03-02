@@ -138,11 +138,11 @@ fun FlashcardItem(
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Image Section (45% - bigger image)
+                // Image Section (15% - minimal banner)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(0.45f)
+                        .weight(0.15f)
                         .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                         .background(Brush.linearGradient(listOf(PrimaryContainer, TertiaryLight.copy(alpha = 0.3f))))
                 ) {
@@ -183,6 +183,24 @@ fun FlashcardItem(
                             .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.4f))))
                     )
                     
+                    // AI Generated badge (top-left, shown for web fallback content)
+                    if (question.sourceType == "web" || question.sourceType == "ai-generated") {
+                        Surface(
+                            modifier = Modifier.padding(12.dp).align(Alignment.TopStart),
+                            shape = RoundedCornerShape(10.dp),
+                            color = Tertiary.copy(alpha = 0.95f),
+                            shadowElevation = 4.dp
+                        ) {
+                            Text(
+                                text = "✨ AI Generated",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                    
                     // Question badge
                     Surface(
                         modifier = Modifier.padding(12.dp).align(Alignment.TopEnd),
@@ -200,8 +218,8 @@ fun FlashcardItem(
                     }
                 }
                 
-                // Content Section (55%)
-                Row(modifier = Modifier.fillMaxWidth().weight(0.55f)) {
+                // Content Section (85%)
+                Row(modifier = Modifier.fillMaxWidth().weight(0.85f)) {
                     // Left accent bar
                     Box(
                         modifier = Modifier

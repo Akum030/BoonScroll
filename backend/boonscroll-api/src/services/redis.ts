@@ -99,10 +99,24 @@ export class RedisService {
   async getCachedTopics(): Promise<any[] | null> {
     try {
       const cached = await this.client.get('topics:all');
-      return cached ? JSON.parse(cached) : null;
+      if (!cached) return null;
+      const parsed = JSON.parse(cached);
+      // Return null for empty arrays (cleared cache)
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
     } catch (error) {
       logger.warn({ error }, 'Failed to get cached topics');
       return null;
+    }
+  }
+
+  /**
+   * Delete cached topics (used after daily processing)
+   */
+  async deleteCachedTopics(): Promise<void> {
+    try {
+      await this.client.del('topics:all');
+    } catch (error) {
+      logger.warn({ error }, 'Failed to delete cached topics');
     }
   }
 

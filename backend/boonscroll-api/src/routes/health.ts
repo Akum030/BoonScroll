@@ -21,7 +21,13 @@ export async function healthRoutes(app: FastifyInstance) {
             status: { type: 'string' },
             version: { type: 'string' },
             uptime: { type: 'number' },
-            services: { type: 'object' },
+            services: {
+              type: 'object',
+              properties: {
+                elasticsearch: { type: 'string' },
+                redis: { type: 'string' },
+              },
+            },
           },
         },
       },
@@ -86,9 +92,7 @@ export async function healthRoutes(app: FastifyInstance) {
 
 async function checkElasticsearch(): Promise<boolean> {
   try {
-    const es = ElasticsearchService.getInstance();
-    // Simple check - just verify instance exists and was initialized
-    return true;
+    return await ElasticsearchService.getInstance().ping();
   } catch {
     return false;
   }

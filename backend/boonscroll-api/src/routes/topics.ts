@@ -56,6 +56,7 @@ export async function topicsRoutes(app: FastifyInstance) {
   /**
    * GET /api/v1/topics/popular
    * Get trending/popular topics
+   * NOTE: Must be registered BEFORE the /topics/:name parametric route
    */
   app.get('/topics/popular', {
     schema: {
@@ -76,6 +77,33 @@ export async function topicsRoutes(app: FastifyInstance) {
       topics: popularTopics,
       period: 'today',
     });
+  });
+
+  /**
+   * GET /api/v1/topics/suggested
+   * Get suggested topics based on user history
+   * NOTE: Must be registered BEFORE the /topics/:name parametric route
+   */
+  app.get<{
+    Querystring: { userId?: string; currentTopic?: string };
+  }>('/topics/suggested', {
+    schema: {
+      description: 'Get topic suggestions',
+      tags: ['Topics'],
+    },
+  }, async (request, reply) => {
+    const { currentTopic } = request.query;
+    const topics = await es.getTopics();
+    let suggestions = topics
+      .filter(t => t.name !== currentTopic)
+      .sort((a, b) => b.questionCount - a.questionCount)
+      .slice(0, 10)
+      .map(t => t.name);
+    const popular = await redis.getPopularTopics(5);
+    suggestions = [...new Set([...popular, ...suggestions])]
+      .filter(s => s !== currentTopic)
+      .slice(0, 10);
+    return reply.send({ suggestions, currentTopic });
   });
 
   /**
@@ -135,37 +163,4 @@ export async function topicsRoutes(app: FastifyInstance) {
     });
   });
 
-  /**
-   * GET /api/v1/topics/suggested
-   * Get suggested topics based on user history
-   */
-  app.get<{
-    Querystring: { userId?: string; currentTopic?: string };
-  }>('/topics/suggested', {
-    schema: {
-      description: 'Get topic suggestions',
-      tags: ['Topics'],
-    },
-  }, async (request, reply) => {
-    const { currentTopic } = request.query;
-
-    // Get all topics
-    const topics = await es.getTopics();
-    
-    // Filter and suggest related topics
-    let suggestions = topics
-      .filter(t => t.name !== currentTopic)
-      .sort((a, b) => b.questionCount - a.questionCount)
-      .slice(0, 10)
-      .map(t => t.name);
-
-    // Add popular topics
-    const popular = await redis.getPopularTopics(5);
-    suggestions = [...new Set([...popular, ...suggestions])].slice(0, 10);
-
-    return reply.send({
-      suggestions,
-      currentTopic,
-    });
-  });
 }

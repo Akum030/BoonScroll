@@ -55,9 +55,9 @@ fun UPSCMasterApp(
             onToggleAnswer = viewModel::toggleAnswer,
             onRetry = viewModel::retry,
             onDismissDialog = viewModel::dismissEndOfTopicDialog,
-            onFetchMore = viewModel::fetchMoreQuestions,
-            onSelectSuggestedTopic = viewModel::selectSuggestedTopic,
-            onSwitchToRandom = viewModel::switchToRandomMode,
+            onContinueTopic = viewModel::continueCurrentTopic,
+            onNextTopicFromDialog = viewModel::moveToNextTopic,
+            onSwitchToFeed = viewModel::switchToFeed,
             onDismissLoginPrompt = viewModel::dismissLoginPrompt,
             onLogout = { viewModel.logout(context) },
             modifier = Modifier.padding(paddingValues)

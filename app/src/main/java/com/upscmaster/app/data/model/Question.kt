@@ -2,11 +2,6 @@ package com.upscmaster.app.data.model
 
 import com.google.gson.annotations.SerializedName
 
-data class QuestionRequest(
-    val topic: String,
-    val count: Int
-)
-
 data class QuestionResponse(
     val questions: List<Question> = emptyList(),
     val source: String = "",
@@ -15,9 +10,11 @@ data class QuestionResponse(
     val totalQuestions: Int = 0,
     @SerializedName("generatedAt")
     val generatedAt: String = "",
-    // New fields for infinite scroll
     val hasMore: Boolean = false,
-    val nextPage: Int? = null
+    val nextPage: Int? = null,
+    // Web fallback metadata (set when AI generated content on-the-fly)
+    val sourceType: String? = null,  // "web" when from AI fallback
+    val overview: String? = null     // Brief topic overview from AI
 )
 
 data class Question(
@@ -25,30 +22,28 @@ data class Question(
     val question: String = "",
     val answer: String = "",
     val imageUrl: String = "",
-    // New fields for BoonScroll
     val topic: String = "",
     val subtopic: String = "",
     val category: String = "",
     val difficulty: String = "",
-    val tags: List<String> = emptyList()
+    val tags: List<String> = emptyList(),
+    // Deterministic ordering fields from shared feed
+    val topicOrder: Int = 0,
+    val questionOrder: Int = 0,
+    // Content source tracking: 'owner-notes' | 'web' | 'ai-generated'
+    val sourceType: String = ""
 )
 
-// Topics response
-data class TopicsResponse(
-    val topics: List<Topic> = emptyList(),
-    val popularTopics: List<String> = emptyList(),
-    val totalQuestions: Int = 0
+// Feed topics response (ordered topic list)
+data class FeedTopicsResponse(
+    val topics: List<FeedTopic> = emptyList(),
+    val totalTopics: Int = 0
 )
 
-data class Topic(
+data class FeedTopic(
     val name: String = "",
     val questionCount: Int = 0,
-    val subtopics: List<Subtopic> = emptyList()
-)
-
-data class Subtopic(
-    val name: String = "",
-    val questionCount: Int = 0
+    val topicOrder: Int = 0
 )
 
 // UI State for flashcards
@@ -61,18 +56,20 @@ data class FlashcardState(
     val showAnswer: Boolean = false,
     val isLoading: Boolean = true,
     val error: String? = null,
-    val mode: FlashcardMode = FlashcardMode.RANDOM,
-    val questionsInCurrentTopic: Int = 0,
+    val mode: FlashcardMode = FlashcardMode.FEED,
+    val questionsInCurrentBatch: Int = 0,
     val showEndOfTopicDialog: Boolean = false,
-    val suggestedTopics: List<String> = emptyList(),
     val canGoBackToPrevious: Boolean = false,
-    // New fields for infinite scroll
-    val currentPage: Int = 0,
-    val hasMoreQuestions: Boolean = true,
+    // Shared feed state
+    val currentBatch: Int = 1,       // 1 = first 20, 2 = next 20, 3 = last 10
+    val maxBatches: Int = 3,
+    val questionsRemainingInTopic: Int = 0,
+    val topicList: List<FeedTopic> = emptyList(),
+    val currentTopicIndex: Int = 0,
     val isLoadingMore: Boolean = false
 )
 
 enum class FlashcardMode {
-    RANDOM,  // Auto-rotating random topics (5 questions each)
-    SEARCH   // User searched a specific topic (infinite scroll)
+    FEED,    // Shared deterministic feed (20→20→10 per topic)
+    SEARCH   // User searched a specific topic
 }

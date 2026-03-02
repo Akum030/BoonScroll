@@ -1,0 +1,108 @@
+﻿Science & Tech
+Science & Tech
+Short Points
+1. Hycean planet: water planet with hydrogen atmosphere. 
+2. Girus: large virus, Nucleocytoviricota phylum
+3. Astronomical observatory: Highest -  University of Tokyo Atacama Observatory (TAO), Mount Chajnantor, Chile (18500 ft) >  Atacama Large Millimeter Array (ALMA) (16,570 ft)
+4. Humans have 46 chromosomes: 23 x 2 parents (XX: male, XY: female). Aneuploidy: extra chromosome (trisomy, Klinefelter syndrome XXY male), missing (monosomy, Turner syndrome, X female). 
+5. Elementary: (1) quark; leptons (0 quarks) - electron, muon, tau. Baryon (3 quarks): - proton, neutron. Meson (2 quarks). 
+6. Cells: somatic (non-repro), germ (repro: egg, sperm). 
+7. Lysozyme: saliva, tears, mucus, human milk.
+8. Exosomes are naturally occurring vesicles that act as vehicles for transporting molecules, such as proteins and genetic material, between cells. safeEXO-Cas for for CRISPR/Cas9.
+9. AMR bacteria: Enterobacter bugandensis  
+10. Quantum computers use quantum gates like Hadamard, Pauli-X, and CNOT
+11. Tiantong Project: China 1st, call satellite without ground station, 3 satellites
+12. Apoptosis: cell death process, by Mitochondria.
+13. Vegitative Propagation: From root, stem, leaves (even those loosing seeds). Faster flower / fruits. Genetically similar.  
+14. Enzymatic hydrolysis: breaking down of complex proteins to form bioactive peptides. Happens during gastrointestinal digestion or by fermentation. 
+15. 
+
+Research
+1. Mangroves are highly halophytes. Evolved 30x in 200 My. Small epidermal pavement, think cell walls, waxy root exclude salt, viviparity.  They DONT increase stomatal density which other drought-tolerant plant do. 
+2. Quantum
+  
+
+Phase Transition
+
+
+
+
+R TO C
+	Gas
+	Liquid
+	Solid
+	Gas
+	* 	Condensation
+	Deposition
+	Liquid
+	Vapourization
+	* 	Freezing
+	Solid
+	Sublimation
+	Melting
+	* 	
+
+Polity & Law
+Polity
+
+
+Short Points
+1. Right to vote: Constitutional (+Legal) Right (A326) but not FP. 
+2. Symbol of the Constituent Assembly: Elephant (strength, wisdom, stability), no opposition. 
+3. Non-democratic with constitution: Saudi Arabia, Oman, Qatar.
+4. Lotteries are in Union list but Betting/Gambling in state list. 
+5. Rule of law considers everyone as equal under the law, regardless of their background, status, or power. Whereas rule by law is applied selectively to target and punish those deemed undesirable or opposed to the ruling power. The purpose of rule by law is to maintain control, suppress dissent, and advance the interests of those in power, whereas the purpose of rule of law is to protect individual rights, ensure fairness, and promote justice.
+
+6. The ‘Territory of India’ is a wider expression than the ‘Union of India’ because the latter includes only states while the former includes not only the states but also union territories and territories that may be acquired by the Government of India at any future time.
+
+7. Right against discrimination, cultural/education rights: Indian citizens only.  
+
+8. Opposition Party: 10% seats. +biggest +leader = Leader of Opposition (LoP)
+
+9. Kangaroo courts: false courts
+
+10. Presidential form: President not part of L. Separation of L-E functions. No collective responsibility, tenure does not depend on L. Single executive.
+
+11. Aristocracy: group of people, generally by hereditary.  
+
+12. Public Employment (Req as to Residence) Act 1957 provided residential qualification for non-G post in AP, HP, Manipur, Tripura. Expired in 1974, now in AP + TL. 
+
+13. Supreme Legal Authority: Constitution. Guardian: SC (derives from constitution). Power: from people. 
+Constitutional Features
+   1. DEMOCRACY: Elections/Universal, Rule of law (RoL), Judicial independence (InJ), no discrimination (PaD). Accountable, Responsive, Legit but delayed.
+
+   2. EQUALITY: Status & Opportunity. 3 Dimensions: civic (A-14 to 18), political (A-325, 326), economic (A-39). Absence of Privileges. Does not guarantee JUSTICE (formal equality) and LIBERTY (excess control), hence Substantive. A-15, 16 only to citizens. Natural inequality: due to capability but Social is due to opportunities or exploitation. 
+
+   3. LIBERTY: opportunities to develop oneself > Absence of restraints, opportunities to develop oneself. Liberty of expression, belief, faith, worship. Qualified, not absolute. Guaranteed by Seperation of Power (SoP). Does not guarantee EQUALITY (exploitation). Positive: freedom within society. Negative: interference protection, less adressing of societal conditions, stable society. 
+
+   4. FRATERNITY: Nation integrity / unity (A-3, 355-356, 370. 51A (c,d). Individual dignity. 
+
+   5. SOVERIEGNTY: Popular sovereignty: people = ultimate power, constitution derives its authority from citizen of India. 
+
+   6. REPUBLIC
+      1. (1) Elected HoS (President for IN; monarchy is hereditary but still can be democratic). Time limit. Can parliamentary or presidential. 
+      2. (2) Political Sovereignty vested in people.
+      3. (3) Absence of privileged class. Public offices being open to all. 
+
+         7. RULE OF LAW: Judicial Review, Independent Judiciary; Equality before Law (A-14); Supremacy of Law, Accountability, SoP, Fairness, Legal certainty, transparent, Just law, 
+
+         8. UNITARY: Single + Flexible constitution. Strong Union. Single citizenship. Integrated Judiciary. Governor, AIS, Emergency. 
+
+         9. FEDERAL: Written Division (power source, declares SoP), Amendments provisions (state ratification u/a 368), Independent Judiciary (C-S dispute resolution u/a 131), Unequal power division (tilted towards C). Rigid + Written + Supremacy of constitution. Bicameralism. State not agents of center, authority from Constitution. Some power is with neither, court solves. Not in Preamble or Constitution (has “Union of States” in A-1). Indestructible union of destructible states. No absolute state autonomy. SoP by constitution. 2 set of politites. CA, RU, BZ. NOT UK, FR. Cooperative - G. Austin; quasi - KC Wheare
+
+         10. PARLIAMENTARY: Westminster / cabinet / responsible government. C-S Balance; E responsible to L, E can dissolve L (PM rec President); Majority rule, PM leadership. Double membership. House (EL) fusion (not strict separation, cabinet is leader of E+L). Lower house dissolution. Secrecy to ministers. Political homogeneity. HoS can be monarch or president, they’re ceremonial. CA, UK, JP, GY.
+   - Presidential in US, RU (semi), BZ, SL. President = HoS + HoG. President can’t dissolve legislature. E-L conflicts (our makers avoided this).
+   - In UK, parliament is supreme sovereign (IN: constitution), PM only from Lower House (IN: LS/RS), legal respobsibility of ministers (to sign acts of Head of State, IN: no).
+   - FR: semi-presidential. President appoints PM + ministers but can’t dismiss them. RU: semi, PM (HoG) appointed by President (HoS).
+
+         11. SOCIALISM: Welfare state; 42AA, BS: Minerva Mills 1980. Democratic (state) not communistic. 
+
+         12. SECURALISM: Positive.
+
+  
+
+         13. CONSTITUTIONALISM: Ruling document. Regular, free, fair elections. FR protection. Power separation, Limited Government. JR, ruling restrictions. Substantive observance. 
+
+         14. JUSTICE. Distributive: social, economic (Russian revolution 1917), Procedural, Social. RoL, InJ, fair trail, PaD. Proportionality: reward acc effort, skill (merit), danger (need). Recognition of special needs. 
+
+         15. FREEDOM: Minimal constraints (free society). Full development of individual.

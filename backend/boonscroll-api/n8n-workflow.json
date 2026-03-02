@@ -1,0 +1,90 @@
+{
+  "name": "BoonScroll UPSC Q&A Ingestor",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "boonscroll-ingest",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-node",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a UPSC exam expert and question generator. Given a topic and summary, generate exactly {{ $json.count || 50 }} high-quality UPSC-style questions with detailed answers.\n\nTopic: {{ $json.topic }}\nSummary: {{ $json.summary }}\n\nGenerate questions covering different aspects of this topic. Each question should be exam-worthy and the answer should be comprehensive but concise (2-4 sentences).\n\nReturn a JSON array with exactly {{ $json.count || 50 }} objects, each having:\n- \"question\": The question text\n- \"answer\": A detailed answer (2-4 sentences)\n- \"difficulty\": One of \"easy\", \"medium\", \"hard\"\n- \"subtopic\": A specific subtopic within the main topic\n- \"tags\": An array of 2-4 relevant tags\n\nIMPORTANT: Return ONLY the JSON array, no markdown formatting, no code blocks, no extra text. Just the raw JSON array starting with [ and ending with ].",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.7,
+          "maxTokens": 16000
+        }
+      },
+      "id": "openai-node",
+      "name": "OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [500, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.text }}",
+        "options": {}
+      },
+      "id": "respond-node",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [750, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "OpenAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "BoonScroll"
+    }
+  ]
+}
