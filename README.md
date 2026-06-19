@@ -513,6 +513,16 @@ Contributions are welcome! Please follow these guidelines:
 - **Android Team**: For Jetpack Compose
 - **Fastify**: For blazing-fast API framework
 
+## � Latest Build
+
+| Version | File | Date |
+|---------|------|------|
+| **v8.1 LOOP-FIX-FINAL** (latest) | `Zenith-v8.1-LOOP-FIX-FINAL.apk` | Jan 26, 2026 |
+| v8.0 INFINITE-LOOP-FIX | `Zenith-v8.0-INFINITE-LOOP-FIX.apk` | Jan 26, 2026 |
+| v7.4 SPLASH-NPE-FIX | `Zenith-v7.4-SPLASH-NPE-FIX.apk` | Jan 17, 2026 |
+
+> The latest stable APK is `Zenith-v8.1-LOOP-FIX-FINAL.apk` included at the root of this repository.
+
 ## 📄 License
 
 This project is proprietary software for UPSC exam preparation.
