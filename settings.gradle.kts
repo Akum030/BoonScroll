@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "UPSCMaster"
+rootProject.name = "BoonScroll"
 include(":app")

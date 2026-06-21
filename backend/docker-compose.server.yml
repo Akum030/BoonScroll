@@ -1,0 +1,51 @@
+version: "3.9"
+
+# Deploy this on ssh.aidhunik.com with:
+#   docker compose -f docker-compose.server.yml up -d --build
+#
+# Prerequisites: DNS record for api.boonscroll.lehana.in must exist (run add_dns_record.sh first).
+# The 'root_default' external network is Traefik's network on the Aidhunik server.
+
+services:
+  boonscroll-api:
+    build: .
+    container_name: boonscroll-api
+    env_file: .env
+    restart: unless-stopped
+    depends_on:
+      boonscroll-db:
+        condition: service_healthy
+    networks:
+      - boonscroll_internal
+      - root_default
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.boonscroll-api.rule=Host(`api.boonscroll.lehana.in`) || Host(`api.boonscroll.aidhunik.com`)"
+      - "traefik.http.routers.boonscroll-api.entrypoints=websecure"
+      - "traefik.http.routers.boonscroll-api.tls=true"
+      - "traefik.http.routers.boonscroll-api.priority=90"
+      - "traefik.http.services.boonscroll-api.loadbalancer.server.port=8000"
+
+  boonscroll-db:
+    image: postgres:16-alpine
+    container_name: boonscroll-db
+    env_file: .env
+    volumes:
+      - boonscroll_pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks:
+      - boonscroll_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U boonscroll -d boonscroll"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  boonscroll_pgdata:
+
+networks:
+  boonscroll_internal:
+    driver: bridge
+  root_default:
+    external: true

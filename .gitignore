@@ -138,4 +138,11 @@ backend/boonscroll-api/dist/
 
 # Environment variables
 .env
+backend/.env
 backend/boonscroll-api/.env
+
+# Python
+__pycache__/
+*.pyc
+backend/alembic/versions/*.py
+!backend/alembic/versions/.gitkeep
