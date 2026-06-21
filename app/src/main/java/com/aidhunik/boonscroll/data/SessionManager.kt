@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,6 +29,9 @@ class SessionManager @Inject constructor(
         private val KEY_USER_ID = stringPreferencesKey("user_id")
         private val KEY_USER_PHONE = stringPreferencesKey("user_phone")
         private val KEY_USER_NAME = stringPreferencesKey("user_name")
+        private val KEY_STREAK_LAST_DATE = stringPreferencesKey("streak_last_date")
+        private val KEY_STREAK_COUNT = intPreferencesKey("streak_count")
+        private val KEY_TOTAL_CARDS_SEEN = longPreferencesKey("total_cards_seen")
         private val fmt = DateTimeFormatter.ISO_LOCAL_DATE
     }
 
@@ -50,12 +54,18 @@ class SessionManager @Inject constructor(
     }
 
     val showLoginGate: Flow<Boolean> = context.sessionDataStore.data.map { prefs ->
-        val loggedIn = !prefs[KEY_USER_ID].isNullOrBlank()
-        if (loggedIn) return@map false
-        val storedDate = prefs[KEY_SWIPE_DATE] ?: ""
+        if (!prefs[KEY_USER_ID].isNullOrBlank()) return@map false
         val today = LocalDate.now().format(fmt)
-        val count = if (storedDate == today) prefs[KEY_SWIPE_COUNT] ?: 0 else 0
+        val count = if (prefs[KEY_SWIPE_DATE] == today) prefs[KEY_SWIPE_COUNT] ?: 0 else 0
         count >= FREE_SWIPE_LIMIT
+    }
+
+    val streakDays: Flow<Int> = context.sessionDataStore.data.map { prefs ->
+        prefs[KEY_STREAK_COUNT] ?: 0
+    }
+
+    val totalCardsSeen: Flow<Long> = context.sessionDataStore.data.map { prefs ->
+        prefs[KEY_TOTAL_CARDS_SEEN] ?: 0L
     }
 
     suspend fun recordSwipe() {
@@ -65,10 +75,16 @@ class SessionManager @Inject constructor(
             if (storedDate != today) {
                 prefs[KEY_SWIPE_DATE] = today
                 prefs[KEY_SWIPE_COUNT] = 1
+                // Update streak
+                val lastStreakDate = prefs[KEY_STREAK_LAST_DATE]
+                val yesterday = LocalDate.now().minusDays(1).format(fmt)
+                prefs[KEY_STREAK_LAST_DATE] = today
+                prefs[KEY_STREAK_COUNT] = if (lastStreakDate == yesterday)
+                    (prefs[KEY_STREAK_COUNT] ?: 0) + 1 else 1
             } else {
-                val current = prefs[KEY_SWIPE_COUNT] ?: 0
-                prefs[KEY_SWIPE_COUNT] = current + 1
+                prefs[KEY_SWIPE_COUNT] = (prefs[KEY_SWIPE_COUNT] ?: 0) + 1
             }
+            prefs[KEY_TOTAL_CARDS_SEEN] = (prefs[KEY_TOTAL_CARDS_SEEN] ?: 0L) + 1L
         }
     }
 
